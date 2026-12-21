@@ -55,6 +55,26 @@ export const ReadFlags = {
   NO_TIMING: "no_timing",
 } as const;
 
+/** Values of `SelfCorrection.type` in an explain result. */
+export const SelfCorrectionTypes = {
+  /** A word or short phrase said twice in a row ("the the tens"). Heuristic. */
+  REPEAT: "repeat",
+  /** Words reworded after a correction word such as "I mean", "no" or "wait" ("seven, no, eight"). Heuristic. */
+  RESTART: "restart",
+} as const;
+
+/** Values in `ExplainResult.flags`: reasons an explain result needs care. */
+export const ExplainFlags = {
+  /** Background noise was high enough to affect the result. */
+  NOISY_AUDIO: "noisy_audio",
+  /** A long stretch of speech had to be cut without a pause. */
+  FORCED_CHUNK_CUT: "forced_chunk_cut",
+  /** The word model recognised no words. */
+  NO_WORDS_RECOGNISED: "no_words_recognised",
+  /** The word model gave no confidence for some words, so their `confidence` is null. */
+  CONFIDENCE_UNAVAILABLE: "confidence_unavailable",
+} as const;
+
 /** Values of `PhoneError.type`: the sound errors in a scored word. */
 export const PhoneErrorTypes = {
   /** A different sound was heard. */

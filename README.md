@@ -52,6 +52,28 @@ Each passage word comes back as `correct`, `substitution`, `omission`, `self_cor
 `not_reached`, or `possible_misread` (the word model heard the word, but its sounds didn't
 match).
 
+## A child explaining their thinking
+
+```ts
+const explanation = await lv.explain({
+  audio: await readFile("explanation.webm"),
+  prompt: "How did you solve 23 + 18?",
+  key_terms: ["tens", "regroup", "because"],
+});
+console.log(explanation.key_terms);
+// [{ term: "tens", said: true, count: 2, times: [1.12, 4.8] }, { term: "regroup", said: false, count: 0, times: [] }, ...]
+
+console.log(explanation.transcript);                  // the child's exact words, fillers and restarts included
+console.log(explanation.timing.words_per_minute, explanation.timing.pauses);
+console.log(explanation.fillers.count, explanation.self_corrections, explanation.low_confidence_words);
+```
+
+`explain` returns features, not scores: each word with its start and end (seconds) and a 0-1
+`confidence` (null when unavailable), pauses longer than `pause_threshold_ms` (default 700),
+fillers (`count_like_as_filler: true` also counts "like"), self-corrections (`repeat` or
+`restart`), and where each key term was said. `prompt` is returned as `prompt` and is never used
+for transcription. Up to 2 minutes of audio, and up to 50 key terms of at most 6 words each.
+
 ## All methods
 
 | Method | Endpoint | What it does |
@@ -59,6 +81,7 @@ match).
 | `score({ audio, text \| expected_ipa, tolerance?, mode?, gop_threshold? })` | `POST /v1/score` | How a child said known words. `mode`: `"match"` (default) counts sound errors; `"gop"` adds a 0-100 score per word and sound. Up to 60 s. |
 | `phonemes({ audio })` | `POST /v1/phonemes` | The sounds heard, in IPA, with timings. Up to 60 s. |
 | `read({ audio, passage, misread_threshold? })` | `POST /v1/read` | A passage read aloud: per-word results, accuracy, words correct per minute. Up to 3 minutes. |
+| `explain({ audio, prompt?, key_terms?, pause_threshold_ms?, count_like_as_filler? })` | `POST /v1/explain` | A child explaining their thinking: exact words with timings, pauses, fillers, self-corrections, key terms and word confidence. Up to 2 minutes. |
 | `transcribe({ audio })` | `POST /v1/transcribe` | The words heard, transcribed freely. Up to 60 s. |
 | `g2p(text)` | `GET /v1/g2p` | The sounds Little Voice expects for some text. |
 | `health()` | `GET /healthz` | Service status (resolves with `status: "loading"` while the model loads). |
@@ -131,6 +154,8 @@ types are built from them, so your editor suggests them too:
 | `ReadWordResults` | `ReadWord.result`: `CORRECT`, `SUBSTITUTION`, `OMISSION`, `SELF_CORRECTION`, `NOT_REACHED`, `POSSIBLE_MISREAD` |
 | `InsertionTypes` | `Insertion.type`: `INSERTION`, `REPETITION` |
 | `ReadFlags` | `ReadResult.flags`, e.g. `NOISY_AUDIO`, `POSSIBLE_MISREAD`, `NO_TIMING` |
+| `SelfCorrectionTypes` | `SelfCorrection.type` in `explain` results: `REPEAT`, `RESTART` |
+| `ExplainFlags` | `ExplainResult.flags`: `NOISY_AUDIO`, `FORCED_CHUNK_CUT`, `NO_WORDS_RECOGNISED`, `CONFIDENCE_UNAVAILABLE` |
 | `PhoneErrorTypes` | `PhoneError.type`: `SUBSTITUTION`, `DELETION`, `INSERTION` |
 | `AlignmentOpTypes` | `AlignmentOp.type`: `MATCH` plus the three above |
 | `HealthStatuses`, `WordServiceStatuses` | `Health.status` and `Health.word_service` |
@@ -166,7 +191,7 @@ npm test                 # unit tests against an in-process fake server
 npm run typecheck
 npm run build            # dist/: ESM, CommonJS and type declarations
 
-# against a real server (e.g. local Docker Compose), plus read/transcribe with the word service:
+# against a real server (e.g. local Docker Compose), plus read/transcribe/explain with the word service:
 LITTLEVOICE_LIVE_BASE_URL=http://127.0.0.1:8080 LITTLEVOICE_LIVE_READ=1 npm test
 
 npx tsx examples/quickstart.ts ship.wav "ship"

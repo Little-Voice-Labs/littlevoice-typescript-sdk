@@ -6,12 +6,15 @@ import {
   APIError,
   APITimeoutError,
   AuthenticationError,
+  ExplainFlags,
   InsufficientMinutesError,
   LittleVoice,
   PermissionDeniedError,
   RateLimitError,
+  SelfCorrectionTypes,
   VERSION,
   type ClientOptions,
+  type ExplainResult,
 } from "../src/index.js";
 
 interface Seen {
@@ -215,6 +218,191 @@ describe("requests", () => {
     replies.push({ status: 200, body: { heard_ipa: "ʃɪp", brand_new_field: { x: 1 } } });
     const r = await client().phonemes({ audio });
     expect(r.heard_ipa).toBe("ʃɪp");
+  });
+});
+
+describe("explain", () => {
+  // A realistic body, as the server sends it: optional word marks absent unless set, nulls where
+  // the server has no value, and a field this SDK doesn't know yet.
+  const explainBody = {
+    models: {
+      word: { id: "word-model", revision: "a".repeat(40), language: "en" },
+      phonetic: { id: "phonetic-model", revision: "b".repeat(40), quantized: "int8" },
+    },
+    littlevoice_version: "0.4.0",
+    transcript: "um I put the the tens together I mean the ones",
+    words: [
+      { word: "um", start: 0.31, end: 0.52, confidence: 0.91, filler: true },
+      { word: "I", start: 0.6, end: 0.68, confidence: 0.98 },
+      { word: "put", start: 0.7, end: 0.9, confidence: 0.97, filler_before: true },
+      { word: "the", start: 0.92, end: 1.0, confidence: 0.95 },
+      { word: "the", start: 1.02, end: 1.1, confidence: 0.94 },
+      { word: "tens", start: 1.12, end: 1.5, confidence: 0.42 },
+      { word: "together", start: 2.6, end: 3.1, confidence: 0.96 },
+      { word: "I", start: 3.2, end: 3.25, confidence: 0.9 },
+      { word: "mean", start: 3.26, end: 3.4, confidence: 0.93 },
+      { word: "the", start: null, end: null, confidence: null, timing_estimated: true },
+      { word: "ones", start: 3.6, end: 3.9, confidence: 0.88 },
+    ],
+    timing: {
+      duration_s: 4.2,
+      speech_s: 2.3,
+      words_per_minute: 260.87,
+      pause_threshold_ms: 900,
+      pauses: [
+        { start: 1.5, end: 2.6, duration_s: 1.1, after_word: 5, before_word: 6 },
+        { start: 3.9, end: 4.2, duration_s: 0.3, after_word: 10, before_word: null },
+      ],
+      longest_pause_s: 1.1,
+    },
+    fillers: { count: 2, words: ["um"], inferred: [{ before_word: 2, at: 0.7 }], approximate: true },
+    self_corrections: [
+      { start: 0.92, end: 1.1, type: "repeat", said: "the the", words: [3, 4] },
+      { start: 0.92, end: null, type: "restart", said: "the the tens together I mean the", words: [3, 9] },
+    ],
+    key_terms: [
+      { term: "tens", said: true, count: 1, times: [1.12] },
+      { term: "regroup", said: false, count: 0, times: [] },
+      { term: "the", said: true, count: 1, times: [null] },
+    ],
+    low_confidence_words: [{ index: 5, word: "tens", start: 1.12, confidence: 0.42 }],
+    flags: ["noisy_audio", "confidence_unavailable"],
+    notes: ["Features, not scores: they describe how the child explained, not whether they understood."],
+    chunks: [{ index: 0, start: 0, end: 4.2, forced_cut: false, text: "um I put the the tens together I mean the ones" }],
+    audio_quality: { snr_db: null, speech_seconds: 3.4, noisy: true },
+    duration_s: 4.2,
+    phonetic_s: 0.21,
+    phonetic_on: "gpu",
+    word_service_s: 1.84,
+    gpu_seconds: null,
+    processing_s: 2.3,
+    prompt: "How did you solve 23 + 18?",
+    usage,
+    brand_new_field: { x: 1 },
+  };
+
+  it("sends every field, one key_terms field per term", async () => {
+    replies.push({ status: 200, body: explainBody });
+    await client().explain({
+      audio,
+      filename: "explanation.webm",
+      prompt: "How did you solve 23 + 18?",
+      key_terms: ["tens", "regroup", "carry the one"],
+      pause_threshold_ms: 900,
+      count_like_as_filler: true,
+    });
+    const [req] = seen;
+    expect(req!.method).toBe("POST");
+    expect(req!.url).toBe("/v1/explain");
+    expect(req!.headers.authorization).toBe("Bearer lv_test_abc");
+    const form = req!.form!;
+    expect([...form.keys()]).toEqual([
+      "audio", "prompt", "key_terms", "key_terms", "key_terms", "pause_threshold_ms", "count_like_as_filler",
+    ]);
+    expect(form.get("prompt")).toBe("How did you solve 23 + 18?");
+    expect(form.getAll("key_terms")).toEqual(["tens", "regroup", "carry the one"]);
+    expect(form.get("pause_threshold_ms")).toBe("900");
+    expect(form.get("count_like_as_filler")).toBe("true");
+    const file = form.get("audio") as File;
+    expect(file.name).toBe("explanation.webm");
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(audio);
+  });
+
+  it("sends only the audio when no options are set", async () => {
+    await client().explain({ audio });
+    expect(seen[0]!.url).toBe("/v1/explain");
+    expect([...seen[0]!.form!.keys()]).toEqual(["audio"]);
+  });
+
+  it("sends count_like_as_filler: false, and no key_terms field for an empty list", async () => {
+    await client().explain({ audio, key_terms: [], count_like_as_filler: false });
+    const form = seen[0]!.form!;
+    expect([...form.keys()]).toEqual(["audio", "count_like_as_filler"]);
+    expect(form.get("count_like_as_filler")).toBe("false");
+  });
+
+  it("parses a full response, keeping nulls, absent marks and unknown fields", async () => {
+    replies.push({ status: 200, body: explainBody });
+    const r: ExplainResult = await client().explain({ audio, prompt: "How did you solve 23 + 18?", key_terms: ["tens", "regroup", "the"] });
+    expect(r).toEqual(explainBody); // exactly what the server sent
+    expect(r.models.phonetic?.quantized).toBe("int8");
+    expect(r.models.word?.quantized).toBeUndefined();
+    expect(r.transcript).toContain("the the tens");
+    expect(r.words[0]!.filler).toBe(true);
+    expect(r.words[1]!.filler).toBeUndefined();
+    expect(r.words[2]!.filler_before).toBe(true);
+    expect(r.words[9]).toEqual({ word: "the", start: null, end: null, confidence: null, timing_estimated: true });
+    expect(r.timing.words_per_minute).toBe(260.87);
+    expect(r.timing.pauses[1]!.before_word).toBeNull();
+    expect(r.timing.longest_pause_s).toBe(1.1);
+    expect(r.fillers.inferred[0]).toEqual({ before_word: 2, at: 0.7 });
+    expect(r.self_corrections.map((c) => c.type)).toEqual([SelfCorrectionTypes.REPEAT, SelfCorrectionTypes.RESTART]);
+    expect(r.self_corrections[0]!.words).toEqual([3, 4]);
+    expect(r.key_terms.find((k) => k.term === "regroup")).toEqual({ term: "regroup", said: false, count: 0, times: [] });
+    expect(r.key_terms[2]!.times).toEqual([null]);
+    expect(r.low_confidence_words[0]!.index).toBe(5);
+    expect(r.flags).toContain(ExplainFlags.NOISY_AUDIO);
+    expect(r.flags).toContain(ExplainFlags.CONFIDENCE_UNAVAILABLE);
+    expect(r.audio_quality.snr_db).toBeNull();
+    expect(r.gpu_seconds).toBeNull();
+    expect(r.phonetic_on).toBe("gpu");
+    expect(r.prompt).toBe("How did you solve 23 + 18?");
+    expect(r.usage?.this_call_seconds).toBe(2);
+  });
+
+  it("parses a response with no words, no prompt and no usage", async () => {
+    replies.push({
+      status: 200,
+      body: {
+        ...explainBody,
+        transcript: "",
+        words: [],
+        timing: { duration_s: 1, speech_s: null, words_per_minute: null, pause_threshold_ms: 700, pauses: [], longest_pause_s: 0 },
+        fillers: { count: 0, words: [], inferred: [], approximate: true },
+        self_corrections: [],
+        key_terms: [],
+        low_confidence_words: [],
+        flags: [ExplainFlags.NO_WORDS_RECOGNISED],
+        prompt: null,
+        usage: undefined,
+      },
+    });
+    const r = await client().explain({ audio });
+    expect(r.words).toEqual([]);
+    expect(r.timing.speech_s).toBeNull();
+    expect(r.timing.words_per_minute).toBeNull();
+    expect(r.flags).toEqual(["no_words_recognised"]);
+    expect(r.prompt).toBeNull();
+    expect(r.usage).toBeUndefined();
+  });
+
+  it("validates arguments before sending anything", async () => {
+    const lv = client();
+    await expect(lv.explain({ audio, pause_threshold_ms: 199 })).rejects.toThrow(/pause_threshold_ms/);
+    await expect(lv.explain({ audio, pause_threshold_ms: 5001 })).rejects.toThrow(/pause_threshold_ms/);
+    await expect(lv.explain({ audio, pause_threshold_ms: 700.5 })).rejects.toThrow(/pause_threshold_ms/);
+    await expect(lv.explain({ audio, key_terms: "tens" as unknown as string[] })).rejects.toThrow(/key_terms/);
+    await expect(lv.explain({ audio, key_terms: ["tens", 3 as unknown as string] })).rejects.toThrow(/key_terms/);
+    expect(seen).toHaveLength(0);
+  });
+
+  it("maps errors like the other endpoints", async () => {
+    replies.push({ status: 422, body: err("bad_request", "key_terms has more than 50 terms.") });
+    const e = (await client().explain({ audio, key_terms: ["tens"] }).catch((x) => x)) as APIError;
+    expect(e).toBeInstanceOf(APIError);
+    expect(e.status).toBe(422);
+    expect(e.code).toBe("bad_request");
+    expect(e.message).toBe("key_terms has more than 50 terms.");
+    expect(e.usage?.tier).toBe("payg");
+    expect(seen).toHaveLength(1);
+  });
+
+  it("does not retry 429 daily_passage_limit", async () => {
+    replies.push({ status: 429, body: err("daily_passage_limit") });
+    const lv = client();
+    await expect(lv.explain({ audio })).rejects.toBeInstanceOf(RateLimitError);
+    expect(seen).toHaveLength(1);
+    expect(lv.waits).toEqual([]);
   });
 });
 

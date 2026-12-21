@@ -6,6 +6,7 @@ import {
   type APIError,
 } from "./errors.js";
 import type {
+  ExplainResult,
   G2PResult,
   Health,
   PhonemesResult,
@@ -83,7 +84,18 @@ export interface ReadParams extends AudioParams {
 
 export type TranscribeParams = AudioParams;
 
-type FormValue = string | number | undefined;
+export interface ExplainParams extends AudioParams {
+  /** The question the child was asked, at most 2000 characters. Returned as `prompt`; never used for transcription. */
+  prompt?: string;
+  /** Up to 50 words or short phrases (each at most 6 words) to look for. Sent as one form field per term. */
+  key_terms?: readonly string[];
+  /** Shortest silence counted as a pause, in milliseconds: a whole number from 200 to 5000. Server default 700. */
+  pause_threshold_ms?: number;
+  /** Count "like" as a filler. Server default false. */
+  count_like_as_filler?: boolean;
+}
+
+type FormValue = string | number | boolean | readonly string[] | undefined;
 
 /** Client for the Little Voice API. */
 export class LittleVoice {
@@ -142,6 +154,27 @@ export class LittleVoice {
     checkRange("misread_threshold", params.misread_threshold);
     const body = await form(params, { passage: params.passage, misread_threshold: params.misread_threshold });
     return this.#request("POST", "/v1/read", body, options);
+  }
+
+  /**
+   * A child explaining their thinking: their exact words with timings, pauses, fillers,
+   * self-corrections, key terms and word confidence. Features, not scores. Up to 2 minutes.
+   */
+  async explain(params: ExplainParams, options?: RequestOptions): Promise<ExplainResult> {
+    const { key_terms, pause_threshold_ms: pause } = params;
+    if (key_terms !== undefined && !(Array.isArray(key_terms) && key_terms.every((t) => typeof t === "string"))) {
+      throw new TypeError("key_terms must be an array of strings.");
+    }
+    if (pause !== undefined && !(Number.isInteger(pause) && pause >= 200 && pause <= 5000)) {
+      throw new TypeError("pause_threshold_ms must be a whole number from 200 to 5000.");
+    }
+    const body = await form(params, {
+      prompt: params.prompt,
+      key_terms,
+      pause_threshold_ms: pause,
+      count_like_as_filler: params.count_like_as_filler,
+    });
+    return this.#request("POST", "/v1/explain", body, options);
   }
 
   /** The words heard, transcribed freely by the word model. Up to 60 s. */
@@ -246,7 +279,10 @@ async function form(params: AudioParams, fields: Record<string, FormValue>): Pro
   fd.append("audio", blob, typeof name === "string" ? baseName(name) : "audio");
   for (const [key, value] of Object.entries(fields)) {
     if (value === undefined || value === null) continue;
-    fd.append(key, typeof value === "number" ? formatNumber(value) : value);
+    if (typeof value === "string") fd.append(key, value);
+    else if (typeof value === "number") fd.append(key, formatNumber(value));
+    else if (typeof value === "boolean") fd.append(key, value ? "true" : "false");
+    else for (const item of value) fd.append(key, item); // repeated field, one per item
   }
   return fd;
 }

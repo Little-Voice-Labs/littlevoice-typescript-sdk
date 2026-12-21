@@ -3,12 +3,14 @@ import * as sdk from "../src/index.js";
 import {
   AlignmentOpTypes,
   ErrorCodes,
+  ExplainFlags,
   HealthStatuses,
   InsertionTypes,
   PhoneErrorTypes,
   ReadFlags,
   ReadWordResults,
   ScoreModes,
+  SelfCorrectionTypes,
   WordServiceStatuses,
   type ReadWord,
 } from "../src/index.js";
@@ -32,6 +34,13 @@ describe("named constants", () => {
       SELF_CORRECTION_HEURISTIC: "self_correction_heuristic",
       POSSIBLE_MISREAD: "possible_misread",
       NO_TIMING: "no_timing",
+    });
+    expect(SelfCorrectionTypes).toEqual({ REPEAT: "repeat", RESTART: "restart" });
+    expect(ExplainFlags).toEqual({
+      NOISY_AUDIO: "noisy_audio",
+      FORCED_CHUNK_CUT: "forced_chunk_cut",
+      NO_WORDS_RECOGNISED: "no_words_recognised",
+      CONFIDENCE_UNAVAILABLE: "confidence_unavailable",
     });
     expect(PhoneErrorTypes).toEqual({ SUBSTITUTION: "substitution", DELETION: "deletion", INSERTION: "insertion" });
     expect(AlignmentOpTypes).toEqual({ MATCH: "match", SUBSTITUTION: "substitution", DELETION: "deletion", INSERTION: "insertion" });
@@ -60,8 +69,8 @@ describe("named constants", () => {
 
   it("are exported from the package", () => {
     for (const name of [
-      "AlignmentOpTypes", "ErrorCodes", "HealthStatuses", "InsertionTypes", "PhoneErrorTypes",
-      "ReadFlags", "ReadWordResults", "ScoreModes", "WordServiceStatuses",
+      "AlignmentOpTypes", "ErrorCodes", "ExplainFlags", "HealthStatuses", "InsertionTypes", "PhoneErrorTypes",
+      "ReadFlags", "ReadWordResults", "ScoreModes", "SelfCorrectionTypes", "WordServiceStatuses",
     ]) {
       expect(sdk).toHaveProperty(name);
     }

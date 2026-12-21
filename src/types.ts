@@ -1,10 +1,12 @@
 import type {
   AlignmentOpTypes,
+  ExplainFlags,
   HealthStatuses,
   InsertionTypes,
   PhoneErrorTypes,
   ReadWordResults,
   ScoreModes,
+  SelfCorrectionTypes,
   ValueOf,
   WordServiceStatuses,
 } from "./constants.js";
@@ -18,6 +20,8 @@ import type {
 export interface ModelInfo {
   id: string;
   revision: string;
+  /** How the model's weights are quantized, when they are (e.g. the phonetic model behind /v1/explain). */
+  quantized?: string | null;
 }
 
 /** The key's limits and the customer's minutes and costs. Present on every call made with a valid key. */
@@ -240,6 +244,110 @@ export interface TranscribeResult extends Traced {
   word_service_s: number;
   gpu_seconds?: number | null;
   processing_s: number;
+}
+
+// ---- /v1/explain ------------------------------------------------------------------------
+
+/** A word of the child's explanation. Times are seconds from the start of the audio. */
+export interface ExplainWord {
+  word: string;
+  start: number | null;
+  end: number | null;
+  /** 0-1; null when the word model gave none. */
+  confidence: number | null;
+  /** The word is a filler (um, uh, ...; "like" with `count_like_as_filler`). Absent otherwise. */
+  filler?: boolean;
+  /** An unwritten filler was probably just before this word (inferred). Absent otherwise. */
+  filler_before?: boolean;
+  /** No sounds were matched to this word, so its times are spaced evenly. Absent otherwise. */
+  timing_estimated?: boolean;
+}
+
+/** A silence of at least `pause_threshold_ms`. Word positions are indexes into `ExplainResult.words`. */
+export interface Pause {
+  start: number;
+  end: number;
+  duration_s: number;
+  after_word: number | null;
+  before_word: number | null;
+}
+
+export interface ExplainTiming {
+  duration_s: number;
+  /** From the first word to the last, less the pauses. */
+  speech_s: number | null;
+  /** Non-filler words per minute of `speech_s`. */
+  words_per_minute: number | null;
+  pause_threshold_ms: number;
+  pauses: Pause[];
+  longest_pause_s: number;
+}
+
+/** A filler that was probably said but not written down, just before `words[before_word]`. */
+export interface InferredFiller {
+  before_word: number;
+  /** Seconds from the start of the audio. */
+  at: number | null;
+}
+
+export interface Fillers {
+  count: number;
+  /** The fillers said, as written. */
+  words: string[];
+  inferred: InferredFiller[];
+  approximate: boolean;
+}
+
+export interface SelfCorrection {
+  start: number | null;
+  end: number | null;
+  type: ValueOf<typeof SelfCorrectionTypes> | (string & {});
+  /** The words of the self-correction, as said. */
+  said: string;
+  /** First and last index into `ExplainResult.words`. */
+  words: [number, number];
+}
+
+export interface KeyTermResult {
+  term: string;
+  said: boolean;
+  count: number;
+  /** When each mention started, in seconds from the start of the audio. */
+  times: (number | null)[];
+}
+
+export interface LowConfidenceWord {
+  /** Index into `ExplainResult.words`. */
+  index: number;
+  word: string;
+  start: number | null;
+  confidence: number;
+}
+
+export interface ExplainResult extends Traced {
+  models: WordModels;
+  /** The child's words, fillers and restarts included. */
+  transcript: string;
+  words: ExplainWord[];
+  timing: ExplainTiming;
+  fillers: Fillers;
+  self_corrections: SelfCorrection[];
+  /** One entry per key term sent, in order. */
+  key_terms: KeyTermResult[];
+  low_confidence_words: LowConfidenceWord[];
+  flags: (ValueOf<typeof ExplainFlags> | (string & {}))[];
+  /** "Features, not scores: ..." */
+  notes: string[];
+  chunks: Chunk[];
+  audio_quality: AudioQuality;
+  duration_s: number;
+  phonetic_s: number;
+  phonetic_on: "gpu" | "cpu" | (string & {});
+  word_service_s: number;
+  gpu_seconds?: number | null;
+  processing_s: number;
+  /** The `prompt` sent, or null. */
+  prompt: string | null;
 }
 
 // ---- /v1/g2p -----------------------------------------------------------------------------

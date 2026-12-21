@@ -52,6 +52,23 @@ describe.skipIf(!baseUrl)("live server", () => {
     expect(r.chunks.length).toBeGreaterThan(0);
   }, 180_000);
 
+  it.skipIf(!process.env.LITTLEVOICE_LIVE_READ)("explain", async () => {
+    const r = await lv.explain({
+      audio: await readFile(reading),
+      prompt: "Tell me about the story.",
+      key_terms: ["dog", "park", "elephant"],
+      pause_threshold_ms: 500,
+    });
+    expect(r.transcript.length).toBeGreaterThan(0);
+    expect(r.words.length).toBeGreaterThan(0);
+    expect(r.timing.pause_threshold_ms).toBe(500);
+    expect(r.key_terms.map((k) => k.term)).toEqual(["dog", "park", "elephant"]);
+    expect(r.key_terms[0]!.said).toBe(true);
+    expect(r.key_terms[2]!.said).toBe(false);
+    expect(r.prompt).toBe("Tell me about the story.");
+    expect(r.notes.length).toBeGreaterThan(0);
+  }, 180_000);
+
   it("g2p", async () => {
     const r = await lv.g2p("ship red");
     expect(r.words).toHaveLength(2);
