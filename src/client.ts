@@ -87,7 +87,7 @@ export type TranscribeParams = AudioParams;
 export interface ExplainParams extends AudioParams {
   /** The question the child was asked, at most 2000 characters. Returned as `prompt`; never used for transcription. */
   prompt?: string;
-  /** Up to 50 words or short phrases (each at most 6 words) to look for. Sent as one form field per term. */
+  /** Up to 50 words or short phrases (each at most 6 words) to look for. Sent as one form field holding a JSON list, so a term may contain a comma. */
   key_terms?: readonly string[];
   /** Shortest silence counted as a pause, in milliseconds: a whole number from 200 to 5000. Server default 700. */
   pause_threshold_ms?: number;
@@ -170,7 +170,8 @@ export class LittleVoice {
     }
     const body = await form(params, {
       prompt: params.prompt,
-      key_terms,
+      // One field holding a JSON list: the server never splits it, so a term may contain a comma.
+      key_terms: key_terms?.length ? JSON.stringify(key_terms) : undefined,
       pause_threshold_ms: pause,
       count_like_as_filler: params.count_like_as_filler,
     });

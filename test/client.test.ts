@@ -281,7 +281,7 @@ describe("explain", () => {
     brand_new_field: { x: 1 },
   };
 
-  it("sends every field, one key_terms field per term", async () => {
+  it("sends every field, key_terms as one JSON list field", async () => {
     replies.push({ status: 200, body: explainBody });
     await client().explain({
       audio,
@@ -297,10 +297,10 @@ describe("explain", () => {
     expect(req!.headers.authorization).toBe("Bearer lv_test_abc");
     const form = req!.form!;
     expect([...form.keys()]).toEqual([
-      "audio", "prompt", "key_terms", "key_terms", "key_terms", "pause_threshold_ms", "count_like_as_filler",
+      "audio", "prompt", "key_terms", "pause_threshold_ms", "count_like_as_filler",
     ]);
     expect(form.get("prompt")).toBe("How did you solve 23 + 18?");
-    expect(form.getAll("key_terms")).toEqual(["tens", "regroup", "carry the one"]);
+    expect(form.getAll("key_terms")).toEqual(['["tens","regroup","carry the one"]']);
     expect(form.get("pause_threshold_ms")).toBe("900");
     expect(form.get("count_like_as_filler")).toBe("true");
     const file = form.get("audio") as File;
@@ -312,6 +312,11 @@ describe("explain", () => {
     await client().explain({ audio });
     expect(seen[0]!.url).toBe("/v1/explain");
     expect([...seen[0]!.form!.keys()]).toEqual(["audio"]);
+  });
+
+  it("keeps a comma inside a key term", async () => {
+    await client().explain({ audio, key_terms: ["tens, ones"] });
+    expect(seen[0]!.form!.getAll("key_terms")).toEqual(['["tens, ones"]']);
   });
 
   it("sends count_like_as_filler: false, and no key_terms field for an empty list", async () => {
