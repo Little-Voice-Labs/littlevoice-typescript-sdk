@@ -1,0 +1,22 @@
+export { LittleVoice, DEFAULT_BASE_URL } from "./client.js";
+export type {
+  AudioInput,
+  ClientOptions,
+  PhonemesParams,
+  ReadParams,
+  RequestOptions,
+  ScoreParams,
+  TranscribeParams,
+} from "./client.js";
+export {
+  APIConnectionError,
+  APIError,
+  APITimeoutError,
+  AuthenticationError,
+  InsufficientMinutesError,
+  LittleVoiceError,
+  PermissionDeniedError,
+  RateLimitError,
+} from "./errors.js";
+export type * from "./types.js";
+export { VERSION } from "./version.js";
