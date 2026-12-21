@@ -173,6 +173,33 @@ describe("requests", () => {
     expect(new LittleVoice({ baseUrl: undefined }).baseUrl).toBe("https://api.littlevoicelabs.com");
   });
 
+  it("exposes the key it sends, trimmed; a blank key means none", async () => {
+    expect(new LittleVoice({ apiKey: "  lv_test_x \n", baseUrl }).apiKey).toBe("lv_test_x");
+    process.env.LITTLEVOICE_API_KEY = " lv_env\n";
+    try {
+      expect(new LittleVoice({ baseUrl }).apiKey).toBe("lv_env");
+      // an explicit blank key wins over the environment and means no key
+      const blank = new LittleVoice({ apiKey: "   ", baseUrl });
+      expect(blank.apiKey).toBeUndefined();
+      await blank.phonemes({ audio });
+      expect(seen[0]!.headers.authorization).toBeUndefined();
+    } finally {
+      delete process.env.LITTLEVOICE_API_KEY;
+    }
+    expect(new LittleVoice({ baseUrl }).apiKey).toBeUndefined();
+    await new LittleVoice({ apiKey: " lv_test_y ", baseUrl }).phonemes({ audio });
+    expect(seen[1]!.headers.authorization).toBe("Bearer lv_test_y");
+  });
+
+  it("names uploads by their last path part, falling back to the Blob's name", async () => {
+    await client().phonemes({ audio, filename: "/home/me/students/jane/clip.wav" });
+    await client().phonemes({ audio, filename: "C:\\rec\\take1.webm" });
+    await client().phonemes({ audio: new File([audio], "own.webm"), filename: "  " });
+    await client().phonemes({ audio, filename: "/tmp/dir/" });
+    const names = seen.map((r) => (r.form!.get("audio") as File).name);
+    expect(names).toEqual(["clip.wav", "take1.webm", "own.webm", "audio"]);
+  });
+
   it("validates arguments before sending anything", async () => {
     const lv = client();
     await expect(lv.score({ audio })).rejects.toThrow(TypeError);

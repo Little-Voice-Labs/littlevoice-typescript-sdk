@@ -18,5 +18,17 @@ export {
   PermissionDeniedError,
   RateLimitError,
 } from "./errors.js";
+export {
+  AlignmentOpTypes,
+  ErrorCodes,
+  HealthStatuses,
+  InsertionTypes,
+  PhoneErrorTypes,
+  ReadFlags,
+  ReadWordResults,
+  ScoreModes,
+  WordServiceStatuses,
+} from "./constants.js";
+export type { ValueOf } from "./constants.js";
 export type * from "./types.js";
 export { VERSION } from "./version.js";

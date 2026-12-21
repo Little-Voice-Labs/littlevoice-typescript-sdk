@@ -15,6 +15,7 @@ import type {
   TranscribeResult,
   Usage,
 } from "./types.js";
+import { ErrorCodes } from "./constants.js";
 import { VERSION } from "./version.js";
 
 export const DEFAULT_BASE_URL = "https://api.littlevoicelabs.com";
@@ -25,7 +26,11 @@ const MAX_RETRY_AFTER_S = 60;
 type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
 export interface ClientOptions {
-  /** Defaults to `process.env.LITTLEVOICE_API_KEY`. Omit for a local server that runs without keys. Keep keys on your server. */
+  /**
+   * Defaults to `process.env.LITTLEVOICE_API_KEY`. Surrounding whitespace is trimmed; a blank key
+   * means no key, even if the variable is set. Omit for a local server that runs without keys.
+   * Keep keys on your server.
+   */
   apiKey?: string | undefined;
   /** Defaults to `process.env.LITTLEVOICE_BASE_URL`, then `https://api.littlevoicelabs.com`. */
   baseUrl?: string | undefined;
@@ -90,13 +95,18 @@ export class LittleVoice {
 
   constructor(options: ClientOptions = {}) {
     const env = typeof process !== "undefined" ? process.env : {};
-    this.#apiKey = options.apiKey ?? env.LITTLEVOICE_API_KEY ?? undefined;
+    this.#apiKey = (options.apiKey ?? env.LITTLEVOICE_API_KEY)?.trim() || undefined;
     this.baseUrl = (options.baseUrl ?? env.LITTLEVOICE_BASE_URL ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
     this.timeout = options.timeout ?? DEFAULT_TIMEOUT_MS;
     this.maxRetries = options.maxRetries ?? DEFAULT_MAX_RETRIES;
     const f = options.fetch ?? (globalThis.fetch as FetchLike | undefined);
     if (!f) throw new LittleVoiceError("No fetch available: use Node 18 or later, or pass `fetch` in the options.");
     this.#fetch = f;
+  }
+
+  /** The API key this client sends (the `apiKey` option, else `LITTLEVOICE_API_KEY`), or undefined when it sends none. Keep it out of logs. */
+  get apiKey(): string | undefined {
+    return this.#apiKey;
   }
 
   /** Status of the service. Resolves for 503 too: `status` is then "loading" or "error". */
@@ -230,9 +240,10 @@ async function form(params: AudioParams, fields: Record<string, FormValue>): Pro
     blob = new Blob([bytes.slice()], { type: "application/octet-stream" });
   } else throw new TypeError("`audio` must be a Uint8Array, Buffer, ArrayBuffer or Blob.");
 
-  const name = filename ?? ((audio as { name?: unknown }).name as string | undefined) ?? "audio";
+  const own = (audio as { name?: unknown }).name;
+  const name = filename?.trim() ? filename : typeof own === "string" ? own : "audio";
   const fd = new FormData();
-  fd.append("audio", blob, typeof name === "string" && name ? baseName(name) : "audio");
+  fd.append("audio", blob, typeof name === "string" ? baseName(name) : "audio");
   for (const [key, value] of Object.entries(fields)) {
     if (value === undefined || value === null) continue;
     fd.append(key, typeof value === "number" ? formatNumber(value) : value);
@@ -240,8 +251,9 @@ async function form(params: AudioParams, fields: Record<string, FormValue>): Pro
   return fd;
 }
 
+/** The last part of a path, trimmed, so no directory names leave the machine; "audio" when empty. */
 function baseName(name: string): string {
-  return name.split(/[\\/]/).pop() || "audio";
+  return name.split(/[\\/]/).pop()?.trim() || "audio";
 }
 
 /** Plain decimal, never exponent notation. */
@@ -264,7 +276,7 @@ function backoff(attempt: number): number {
 }
 
 const RETRY_STATUSES = new Set([408, 502, 503, 504]);
-const RETRY_429_CODES = new Set(["rate_limited", "too_many_concurrent"]);
+const RETRY_429_CODES = new Set<string>([ErrorCodes.RATE_LIMITED, ErrorCodes.TOO_MANY_CONCURRENT]);
 
 function shouldRetry(error: APIError): boolean {
   if (error.status === 429) return RETRY_429_CODES.has(error.code);
@@ -279,7 +291,7 @@ function parseRetryAfter(value: string | null): number | undefined {
 
 function toAPIError(response: Response, text: string): APIError {
   let body: unknown = text;
-  let code = "http_error";
+  let code: string = ErrorCodes.HTTP_ERROR;
   let message = `HTTP ${response.status}${text ? `: ${text.slice(0, 200)}` : ""}`;
   let docsUrl: string | undefined;
   let buyUrl: string | undefined;

@@ -1,3 +1,14 @@
+import type {
+  AlignmentOpTypes,
+  HealthStatuses,
+  InsertionTypes,
+  PhoneErrorTypes,
+  ReadWordResults,
+  ScoreModes,
+  ValueOf,
+  WordServiceStatuses,
+} from "./constants.js";
+
 /**
  * Response types. Field names match the JSON on the wire (snake_case), so the objects the SDK
  * returns are exactly what the API sent. Fields marked optional may be absent or null.
@@ -33,12 +44,12 @@ export interface Usage {
 }
 
 export interface Health {
-  status: "ok" | "loading" | "error" | (string & {});
+  status: ValueOf<typeof HealthStatuses> | (string & {});
   detail?: string | null;
   threads?: number | null;
   model: ModelInfo;
   littlevoice_version: string;
-  word_service: "up" | "down" | "configured" | (string & {});
+  word_service: ValueOf<typeof WordServiceStatuses> | (string & {});
   word_model?: ModelInfo | null;
 }
 
@@ -69,10 +80,10 @@ export interface PhonemesResult extends Traced {
 
 // ---- /v1/score ---------------------------------------------------------------------------
 
-export type ScoreMode = "match" | "gop";
+export type ScoreMode = ValueOf<typeof ScoreModes>;
 
 export interface PhoneError {
-  type: "substitution" | "deletion" | "insertion" | (string & {});
+  type: ValueOf<typeof PhoneErrorTypes> | (string & {});
   expected?: string | null;
   heard?: string | null;
   position: number;
@@ -103,7 +114,7 @@ export interface ScoredWord {
 }
 
 export interface AlignmentOp {
-  type: "match" | "substitution" | "deletion" | "insertion" | (string & {});
+  type: ValueOf<typeof AlignmentOpTypes> | (string & {});
   expected?: string | null;
   heard?: string | null;
   /** Index into the expected words. */
@@ -163,13 +174,7 @@ export interface WordModels {
   phonetic?: ModelInfo | null;
 }
 
-export type ReadWordResult =
-  | "correct"
-  | "substitution"
-  | "omission"
-  | "self_correction"
-  | "not_reached"
-  | "possible_misread";
+export type ReadWordResult = ValueOf<typeof ReadWordResults>;
 
 export interface ReadWord {
   index: number;
@@ -195,7 +200,7 @@ export interface Insertion {
   /** Index of the passage word this came after; -1 means before the first word. */
   after_index: number;
   said: string;
-  type: "insertion" | "repetition" | (string & {});
+  type: ValueOf<typeof InsertionTypes> | (string & {});
   start?: number | null;
   end?: number | null;
 }

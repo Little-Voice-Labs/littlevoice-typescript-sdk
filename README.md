@@ -64,7 +64,8 @@ match).
 | `health()` | `GET /healthz` | Service status (resolves with `status: "loading"` while the model loads). |
 
 `audio` is a `Buffer`, `Uint8Array`, `ArrayBuffer` or `Blob`/`File`, in any common format (WAV,
-FLAC, MP3, M4A, OGG, WebM). Pass `filename` to name the upload. Don't put student names or IDs
+FLAC, MP3, M4A, OGG, WebM). Pass `filename` to name the upload; otherwise a `File` keeps its own name and anything else is
+sent as "audio". Only the last part of a name is sent, never its directories. Don't put student names or IDs
 in file names or fields.
 
 Every method takes an optional second argument `{ signal?, timeout?, maxRetries? }`.
@@ -80,6 +81,8 @@ const lv = new LittleVoice({
   fetch: myFetch,            // optional custom fetch
 });
 ```
+
+`lv.apiKey` is the key the client sends (trimmed; a blank key means none), or `undefined`.
 
 **Local server.** A Little Voice server running with Docker Compose needs no key:
 `new LittleVoice({ baseUrl: "http://127.0.0.1:8080" })`.
@@ -105,15 +108,42 @@ The client retries (2 times by default) on connection errors, timeouts, 408, 502
 that fails uses no minutes, so retrying is safe.
 
 ```ts
-import { InsufficientMinutesError, RateLimitError } from "@littlevoice/sdk";
+import { ErrorCodes, InsufficientMinutesError, RateLimitError } from "@littlevoice/sdk";
 
 try {
   await lv.read({ audio, passage });
 } catch (err) {
   if (err instanceof InsufficientMinutesError) showBuyMinutes(err.buyUrl);
-  else if (err instanceof RateLimitError && err.code === "daily_passage_limit") tryAgainTomorrow();
+  else if (err instanceof RateLimitError && err.code === ErrorCodes.DAILY_PASSAGE_LIMIT) tryAgainTomorrow();
   else throw err;
 }
+```
+
+## Named values
+
+Fields with a fixed set of values are plain strings, so a value a newer server adds never breaks
+parsing. Compare them with these constants (and treat anything else as unknown); the result
+types are built from them, so your editor suggests them too:
+
+| Object | Values of |
+|---|---|
+| `ScoreModes` | `score({ mode })` and `ScoreResult.mode`: `MATCH`, `GOP` |
+| `ReadWordResults` | `ReadWord.result`: `CORRECT`, `SUBSTITUTION`, `OMISSION`, `SELF_CORRECTION`, `NOT_REACHED`, `POSSIBLE_MISREAD` |
+| `InsertionTypes` | `Insertion.type`: `INSERTION`, `REPETITION` |
+| `ReadFlags` | `ReadResult.flags`, e.g. `NOISY_AUDIO`, `POSSIBLE_MISREAD`, `NO_TIMING` |
+| `PhoneErrorTypes` | `PhoneError.type`: `SUBSTITUTION`, `DELETION`, `INSERTION` |
+| `AlignmentOpTypes` | `AlignmentOp.type`: `MATCH` plus the three above |
+| `HealthStatuses`, `WordServiceStatuses` | `Health.status` and `Health.word_service` |
+| `ErrorCodes` | `APIError.code`, e.g. `NO_SPEECH`, `AUDIO_TOO_LONG`, `WORD_SERVICE_UNAVAILABLE` |
+
+```ts
+import { ReadFlags, ReadWordResults } from "@littlevoice/sdk";
+
+const reading = await lv.read({ audio, passage });
+for (const w of reading.words) {
+  if (w.result === ReadWordResults.OMISSION) console.log(`${w.word} was skipped`);
+}
+if (reading.flags.includes(ReadFlags.NOISY_AUDIO)) console.log("Noisy recording: check it by ear.");
 ```
 
 ## Usage
