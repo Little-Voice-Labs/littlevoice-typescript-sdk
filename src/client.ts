@@ -148,7 +148,7 @@ export class LittleVoice {
     return this.#request("POST", "/v1/score", body, options);
   }
 
-  /** Assess a passage read aloud: per-word results, accuracy and words correct per minute. Up to 3 minutes. */
+  /** Assess a passage read aloud: per-word results, accuracy and words correct per minute. Up to 2 minutes. */
   async read(params: ReadParams, options?: RequestOptions): Promise<ReadResult> {
     if (!params.passage || !params.passage.trim()) throw new TypeError("read() needs a non-empty `passage`.");
     checkRange("misread_threshold", params.misread_threshold);

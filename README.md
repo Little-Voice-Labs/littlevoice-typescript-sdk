@@ -80,7 +80,7 @@ for transcription. Up to 2 minutes of audio, and up to 50 key terms of at most 6
 |---|---|---|
 | `score({ audio, text \| expected_ipa, tolerance?, mode?, gop_threshold? })` | `POST /v1/score` | How a child said known words. `mode`: `"match"` (default) counts sound errors; `"gop"` adds a 0-100 score per word and sound. Up to 60 s. |
 | `phonemes({ audio })` | `POST /v1/phonemes` | The sounds heard, in IPA, with timings. Up to 60 s. |
-| `read({ audio, passage, misread_threshold? })` | `POST /v1/read` | A passage read aloud: per-word results, accuracy, words correct per minute. Up to 3 minutes. |
+| `read({ audio, passage, misread_threshold? })` | `POST /v1/read` | A passage read aloud: per-word results, accuracy, words correct per minute. Up to 2 minutes. |
 | `explain({ audio, prompt?, key_terms?, pause_threshold_ms?, count_like_as_filler? })` | `POST /v1/explain` | A child explaining their thinking: exact words with timings, pauses, fillers, self-corrections, key terms and word confidence. Up to 2 minutes. |
 | `transcribe({ audio })` | `POST /v1/transcribe` | The words heard, transcribed freely. Up to 60 s. |
 | `g2p(text)` | `GET /v1/g2p` | The sounds Little Voice expects for some text. |
