@@ -102,6 +102,16 @@ export const HealthStatuses = {
   ERROR: "error",
 } as const;
 
+/** Values of `WarmupResult.status`. */
+export const WarmupStatuses = {
+  /** A warm-up has started (or one is already running). */
+  WARMING: "warming",
+  /** The word model is already warm. */
+  WARM: "warm",
+  /** Nothing to warm: this server has no word model configured. */
+  SKIPPED: "skipped",
+} as const;
+
 /** Values of `Health.word_service`: whether reading and transcription are available. */
 export const WordServiceStatuses = {
   /** Available. */

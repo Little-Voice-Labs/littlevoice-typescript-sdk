@@ -8,6 +8,7 @@ import type {
   ScoreModes,
   SelfCorrectionTypes,
   ValueOf,
+  WarmupStatuses,
   WordServiceStatuses,
 } from "./constants.js";
 
@@ -42,6 +43,11 @@ export interface Health {
   threads?: number | null;
   littlevoice_version: string;
   word_service: ValueOf<typeof WordServiceStatuses> | (string & {});
+}
+
+/** What `warmup()` returns. No `usage`: the endpoint needs no key. */
+export interface WarmupResult {
+  status: ValueOf<typeof WarmupStatuses> | (string & {});
 }
 
 interface Traced {

@@ -15,6 +15,7 @@ import type {
   ScoreResult,
   TranscribeResult,
   Usage,
+  WarmupResult,
 } from "./types.js";
 import { ErrorCodes } from "./constants.js";
 import { VERSION } from "./version.js";
@@ -150,6 +151,15 @@ export class LittleVoice {
   /** Status of the service. Resolves for 503 too: `status` is then "loading" or "error". */
   health(options?: RequestOptions): Promise<Health> {
     return this.#request<Health>("GET", "/healthz", undefined, options, [503]);
+  }
+
+  /**
+   * Starts the word model (used by read, transcribe and explain) so the first of those calls
+   * doesn't wait for a cold start. Returns at once; needs no API key and uses no minutes. Call it
+   * when a user is about to record.
+   */
+  warmup(options?: RequestOptions): Promise<WarmupResult> {
+    return this.#request<WarmupResult>("POST", "/v1/warmup?source=sdk", undefined, options);
   }
 
   /** The sounds heard, in IPA, with timings. No target needed. Up to 60 s of audio. */

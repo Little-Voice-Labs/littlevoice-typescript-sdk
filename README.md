@@ -89,6 +89,7 @@ Each method has a one-line form, `(audio, text-or-passage, options)`, and an obj
 | `transcribe(audio, options?)` | `POST /v1/transcribe` | `filename`. The words heard, transcribed freely. Up to 60 s. |
 | `g2p(text, options?)` | `GET /v1/g2p` | The sounds Little Voice expects for some text. |
 | `health(options?)` | `GET /healthz` | Service status (resolves with `status: "loading"` while the model loads). |
+| `warmup(options?)` | `POST /v1/warmup?source=sdk` | Starts the word model (used by `read`, `transcribe` and `explain`) so the first of those calls doesn't wait for a cold start. Returns at once with `status` (`WarmupStatuses`: `"warming"`, `"warm"` or `"skipped"`); needs no key and uses no minutes. Call it when a user is about to record. |
 
 Every method also takes the request options `{ signal?, timeout?, maxRetries? }`, mixed into its
 last argument.
@@ -191,6 +192,7 @@ types are built from them, so your editor suggests them too:
 | `AlignmentOpTypes` | `AlignmentOp.type`: `MATCH` plus the three above |
 | `ScoreModes` | `ScoreResult.mode` (and the old `mode` option): `MATCH`, `GOP` |
 | `HealthStatuses`, `WordServiceStatuses` | `Health.status` and `Health.word_service` |
+| `WarmupStatuses` | `WarmupResult.status`: `WARMING`, `WARM`, `SKIPPED` |
 | `ErrorCodes` | `APIError.code`, e.g. `NO_SPEECH`, `AUDIO_TOO_LONG`, `WORD_SERVICE_UNAVAILABLE` |
 
 ```ts

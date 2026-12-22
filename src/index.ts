@@ -36,6 +36,7 @@ export {
   ReadWordResults,
   ScoreModes,
   SelfCorrectionTypes,
+  WarmupStatuses,
   WordServiceStatuses,
 } from "./constants.js";
 export type { ValueOf } from "./constants.js";

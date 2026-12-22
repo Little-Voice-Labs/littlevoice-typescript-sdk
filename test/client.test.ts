@@ -13,6 +13,7 @@ import {
   RateLimitError,
   SelfCorrectionTypes,
   VERSION,
+  WarmupStatuses,
   type ClientOptions,
   type ExplainResult,
 } from "../src/index.js";
@@ -410,6 +411,29 @@ describe("health", () => {
     const h = await client().health();
     expect(h.status).toBe("loading");
     expect(seen).toHaveLength(1);
+  });
+});
+
+describe("warmup", () => {
+  it("POSTs /v1/warmup?source=sdk with no body and parses status", async () => {
+    replies.push({ status: 202, body: { status: "warming" } });
+    const w = await client().warmup();
+    expect(w.status).toBe(WarmupStatuses.WARMING);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.method).toBe("POST");
+    const url = new URL(seen[0]!.url, baseUrl);
+    expect(url.pathname).toBe("/v1/warmup");
+    expect(url.searchParams.get("source")).toBe("sdk");
+    expect(seen[0]!.form).toBeUndefined();
+  });
+
+  it("raises RateLimitError on 429", async () => {
+    replies.push({ status: 429, body: { error: { code: "rate_limited", message: "slow down" } }, headers: { "retry-after": "5" } });
+    const lv = client({ maxRetries: 0 });
+    const e = await lv.warmup().catch((x) => x);
+    expect(e).toBeInstanceOf(RateLimitError);
+    expect(e.code).toBe("rate_limited");
+    expect(e.retryAfter).toBe(5);
   });
 });
 

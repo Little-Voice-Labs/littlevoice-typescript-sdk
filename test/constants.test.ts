@@ -11,6 +11,7 @@ import {
   ReadWordResults,
   ScoreModes,
   SelfCorrectionTypes,
+  WarmupStatuses,
   WordServiceStatuses,
   type ReadWord,
 } from "../src/index.js";
@@ -45,6 +46,7 @@ describe("named constants", () => {
     expect(PhoneErrorTypes).toEqual({ SUBSTITUTION: "substitution", DELETION: "deletion", INSERTION: "insertion" });
     expect(AlignmentOpTypes).toEqual({ MATCH: "match", SUBSTITUTION: "substitution", DELETION: "deletion", INSERTION: "insertion" });
     expect(HealthStatuses).toEqual({ OK: "ok", LOADING: "loading", ERROR: "error" });
+    expect(WarmupStatuses).toEqual({ WARMING: "warming", WARM: "warm", SKIPPED: "skipped" });
     expect(WordServiceStatuses).toEqual({ UP: "up", DOWN: "down", CONFIGURED: "configured" });
     expect(ErrorCodes).toEqual({
       INVALID_API_KEY: "invalid_api_key",
@@ -70,7 +72,7 @@ describe("named constants", () => {
   it("are exported from the package", () => {
     for (const name of [
       "AlignmentOpTypes", "ErrorCodes", "ExplainFlags", "HealthStatuses", "InsertionTypes", "PhoneErrorTypes",
-      "ReadFlags", "ReadWordResults", "ScoreModes", "SelfCorrectionTypes", "WordServiceStatuses",
+      "ReadFlags", "ReadWordResults", "ScoreModes", "SelfCorrectionTypes", "WarmupStatuses", "WordServiceStatuses",
     ]) {
       expect(sdk).toHaveProperty(name);
     }
