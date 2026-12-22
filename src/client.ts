@@ -138,7 +138,8 @@ export class LittleVoice {
     this.maxRetries = options.maxRetries ?? DEFAULT_MAX_RETRIES;
     const f = options.fetch ?? (globalThis.fetch as FetchLike | undefined);
     if (!f) throw new LittleVoiceError("No fetch available: use Node 18 or later, or pass `fetch` in the options.");
-    this.#fetch = f;
+    // Call it as a plain function: browsers throw "Illegal invocation" when `fetch` runs with `this` set to the client.
+    this.#fetch = (input, init) => f(input, init);
   }
 
   /** The API key this client sends (the `apiKey` option, else `LITTLEVOICE_API_KEY`), or undefined when it sends none. Keep it out of logs. */

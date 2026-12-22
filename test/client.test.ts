@@ -537,3 +537,17 @@ describe("retries", () => {
     expect(seen).toHaveLength(1);
   });
 });
+
+describe("fetch binding", () => {
+  it("calls fetch without the client as `this` (browsers throw Illegal invocation otherwise)", async () => {
+    let self: unknown = "unset";
+    const strictFetch = function (this: unknown, _input: string, _init: RequestInit) {
+      self = this;
+      if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation");
+      return Promise.resolve(new Response(JSON.stringify({ status: "ok" }), { status: 200 }));
+    };
+    const lv = new LittleVoice({ baseUrl: "http://x", fetch: strictFetch, maxRetries: 0 });
+    await expect(lv.health()).resolves.toEqual({ status: "ok" });
+    expect(self === undefined || self === globalThis).toBe(true);
+  });
+});
