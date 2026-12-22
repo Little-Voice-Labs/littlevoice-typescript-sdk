@@ -1,14 +1,20 @@
 export { LittleVoice, DEFAULT_BASE_URL } from "./client.js";
 export type {
   AudioInput,
+  AudioOptions,
   ClientOptions,
+  ExplainOptions,
   ExplainParams,
   PhonemesParams,
+  ReadOptions,
   ReadParams,
   RequestOptions,
+  ScoreOptions,
   ScoreParams,
   TranscribeParams,
 } from "./client.js";
+export { samples } from "./samples.js";
+export type { ExplanationSample, ReadingSample, Samples, WordSample } from "./samples.js";
 export {
   APIConnectionError,
   APIError,

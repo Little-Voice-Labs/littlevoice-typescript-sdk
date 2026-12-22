@@ -51,12 +51,19 @@ export interface RequestOptions {
   maxRetries?: number;
 }
 
-/** A recording in any common format (WAV, FLAC, MP3, M4A, OGG, WebM). A Node `Buffer` is a `Uint8Array`. */
-export type AudioInput = Uint8Array | ArrayBuffer | Blob;
+/**
+ * A recording in any common format (WAV, FLAC, MP3, M4A, OGG, WebM): bytes (a Node `Buffer` is a
+ * `Uint8Array`), a `Blob`/`File`, a file path (Node only), or an `http(s)://` URL, which the SDK
+ * downloads first without sending your key.
+ */
+export type AudioInput = Uint8Array | ArrayBuffer | Blob | string | URL;
 
 interface AudioParams {
   audio: AudioInput;
-  /** Sent as the upload's file name. Defaults to the Blob's name, or "audio". Don't put student names here. */
+  /**
+   * Sent as the upload's file name. Defaults to the Blob's name, the path's or URL's last part,
+   * or "audio". Don't put student names here.
+   */
   filename?: string;
 }
 
@@ -67,11 +74,17 @@ export interface ScoreParams extends AudioParams {
   text?: string;
   /** Expected sounds in IPA, for made-up words; overrides the lookup from `text`. */
   expected_ipa?: string;
-  /** Sound errors allowed per word before it's marked wrong (match mode). Default 0. */
+  /** Add a 0-100 score per word and per sound, and `sounded_like`. Default false. */
+  scores?: boolean;
+  /** With scores: a word scoring at least this (more than 0, at most 100) is correct. Server default 50. Giving it turns `scores` on. */
+  pass_score?: number;
+  /** Without scores: sound errors allowed per word before it's marked wrong. Server default 0. */
+  allowed_errors?: number;
+  /** Old name for `allowed_errors`; still works. */
   tolerance?: number;
-  /** `match` (default): count sound errors per word. `gop`: also a 0-100 goodness-of-pronunciation score per word and sound. */
+  /** Old form of `scores`: `"gop"` is `scores: true`, `"match"` is `scores: false`. Still works. */
   mode?: ScoreMode;
-  /** gop mode: a word scoring at least this (0-100) is correct. Default 50. */
+  /** Old name for `pass_score`; still works (but, unlike `pass_score`, doesn't turn scores on). */
   gop_threshold?: number;
 }
 
@@ -94,6 +107,18 @@ export interface ExplainParams extends AudioParams {
   /** Count "like" as a filler. Server default false. */
   count_like_as_filler?: boolean;
 }
+
+/** Options for the one-line `score(audio, text, options)`: the score options plus the request options. */
+export type ScoreOptions = Omit<ScoreParams, "audio" | "text"> & RequestOptions;
+/** Options for the one-line `read(audio, passage, options)`. */
+export type ReadOptions = Omit<ReadParams, "audio" | "passage"> & RequestOptions;
+/** Options for the one-line `explain(audio, options)`. */
+export type ExplainOptions = Omit<ExplainParams, "audio"> & RequestOptions;
+/** Options for the one-line `phonemes(audio, options)` and `transcribe(audio, options)`. */
+export type AudioOptions = Omit<AudioParams, "audio"> & RequestOptions;
+
+/** Largest recording the SDK downloads from a URL. */
+const MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024;
 
 type FormValue = string | number | boolean | readonly string[] | undefined;
 
@@ -127,32 +152,47 @@ export class LittleVoice {
   }
 
   /** The sounds heard, in IPA, with timings. No target needed. Up to 60 s of audio. */
-  async phonemes(params: PhonemesParams, options?: RequestOptions): Promise<PhonemesResult> {
-    return this.#request("POST", "/v1/phonemes", await form(params, {}), options);
+  phonemes(audio: AudioInput, options?: AudioOptions): Promise<PhonemesResult>;
+  phonemes(params: PhonemesParams, options?: AudioOptions): Promise<PhonemesResult>;
+  async phonemes(...args: [AudioInput | PhonemesParams, (AudioOptions | RequestOptions)?]): Promise<PhonemesResult> {
+    const [params, options] = split<PhonemesParams>(args, []);
+    return this.#request("POST", "/v1/phonemes", await this.#form(params, {}, options), options);
   }
 
-  /** How a child said known words: per-word results, sound errors and (gop mode) 0-100 scores. Up to 60 s. */
-  async score(params: ScoreParams, options?: RequestOptions): Promise<ScoreResult> {
+  /**
+   * How a child said known words: per-word results and sound errors; with `scores: true`, a
+   * 0-100 score per word and sound too. Up to 60 s.
+   *
+   *     await lv.score("ship.wav", "ship", { scores: true })
+   */
+  score(audio: AudioInput, text: string | undefined, options?: ScoreOptions): Promise<ScoreResult>;
+  score(params: ScoreParams, options?: ScoreOptions): Promise<ScoreResult>;
+  async score(...args: [AudioInput | ScoreParams, (string | RequestOptions)?, ScoreOptions?]): Promise<ScoreResult> {
+    const [params, options] = split<ScoreParams>(args, ["text"]);
     if (!params.text && !params.expected_ipa) throw new TypeError("score() needs `text` or `expected_ipa`.");
-    checkRange("gop_threshold", params.gop_threshold);
-    if (params.tolerance !== undefined && !(Number.isInteger(params.tolerance) && params.tolerance >= 0)) {
-      throw new TypeError("tolerance must be a whole number, 0 or more.");
-    }
-    const body = await form(params, {
+    const { mode, threshold, tolerance } = scoreFields(params);
+    const body = await this.#form(params, {
       text: params.text,
       expected_ipa: params.expected_ipa,
-      tolerance: params.tolerance,
-      mode: params.mode,
-      gop_threshold: params.gop_threshold,
-    });
+      tolerance,
+      mode,
+      gop_threshold: threshold,
+    }, options);
     return this.#request("POST", "/v1/score", body, options);
   }
 
-  /** Assess a passage read aloud: per-word results, accuracy and words correct per minute. Up to 2 minutes. */
-  async read(params: ReadParams, options?: RequestOptions): Promise<ReadResult> {
+  /**
+   * Assess a passage read aloud: per-word results, accuracy and words correct per minute. Up to 2 minutes.
+   *
+   *     await lv.read("reading.webm", "The cat sat on the mat.")
+   */
+  read(audio: AudioInput, passage: string, options?: ReadOptions): Promise<ReadResult>;
+  read(params: ReadParams, options?: ReadOptions): Promise<ReadResult>;
+  async read(...args: [AudioInput | ReadParams, (string | RequestOptions)?, ReadOptions?]): Promise<ReadResult> {
+    const [params, options] = split<ReadParams>(args, ["passage"]);
     if (!params.passage || !params.passage.trim()) throw new TypeError("read() needs a non-empty `passage`.");
     checkRange("misread_threshold", params.misread_threshold);
-    const body = await form(params, { passage: params.passage, misread_threshold: params.misread_threshold });
+    const body = await this.#form(params, { passage: params.passage, misread_threshold: params.misread_threshold }, options);
     return this.#request("POST", "/v1/read", body, options);
   }
 
@@ -160,7 +200,10 @@ export class LittleVoice {
    * A child explaining their thinking: their exact words with timings, pauses, fillers,
    * self-corrections, key terms and word confidence. Features, not scores. Up to 2 minutes.
    */
-  async explain(params: ExplainParams, options?: RequestOptions): Promise<ExplainResult> {
+  explain(audio: AudioInput, options?: ExplainOptions): Promise<ExplainResult>;
+  explain(params: ExplainParams, options?: ExplainOptions): Promise<ExplainResult>;
+  async explain(...args: [AudioInput | ExplainParams, (ExplainOptions | RequestOptions)?]): Promise<ExplainResult> {
+    const [params, options] = split<ExplainParams>(args, []);
     const { key_terms, pause_threshold_ms: pause } = params;
     if (key_terms !== undefined && !(Array.isArray(key_terms) && key_terms.every((t) => typeof t === "string"))) {
       throw new TypeError("key_terms must be an array of strings.");
@@ -168,19 +211,22 @@ export class LittleVoice {
     if (pause !== undefined && !(Number.isInteger(pause) && pause >= 200 && pause <= 5000)) {
       throw new TypeError("pause_threshold_ms must be a whole number from 200 to 5000.");
     }
-    const body = await form(params, {
+    const body = await this.#form(params, {
       prompt: params.prompt,
       // One field holding a JSON list: the server never splits it, so a term may contain a comma.
       key_terms: key_terms?.length ? JSON.stringify(key_terms) : undefined,
       pause_threshold_ms: pause,
       count_like_as_filler: params.count_like_as_filler,
-    });
+    }, options);
     return this.#request("POST", "/v1/explain", body, options);
   }
 
   /** The words heard, transcribed freely by the word model. Up to 60 s. */
-  async transcribe(params: TranscribeParams, options?: RequestOptions): Promise<TranscribeResult> {
-    return this.#request("POST", "/v1/transcribe", await form(params, {}), options);
+  transcribe(audio: AudioInput, options?: AudioOptions): Promise<TranscribeResult>;
+  transcribe(params: TranscribeParams, options?: AudioOptions): Promise<TranscribeResult>;
+  async transcribe(...args: [AudioInput | TranscribeParams, (AudioOptions | RequestOptions)?]): Promise<TranscribeResult> {
+    const [params, options] = split<TranscribeParams>(args, []);
+    return this.#request("POST", "/v1/transcribe", await this.#form(params, {}, options), options);
   }
 
   /** The sounds Little Voice expects for some text: handy for checking what will be scored. */
@@ -240,6 +286,88 @@ export class LittleVoice {
     }
   }
 
+  /** Builds the multipart body, reading a path or downloading a URL first (once, so retries resend the same bytes). */
+  async #form(params: AudioParams, fields: Record<string, FormValue>, options: RequestOptions): Promise<FormData> {
+    const { blob, name } = await this.#audio(params.audio, options);
+    const own = params.filename?.trim() ? params.filename : name;
+    const fd = new FormData();
+    fd.append("audio", blob, baseName(own));
+    for (const [key, value] of Object.entries(fields)) {
+      if (value === undefined || value === null) continue;
+      if (typeof value === "string") fd.append(key, value);
+      else if (typeof value === "number") fd.append(key, formatNumber(value));
+      else if (typeof value === "boolean") fd.append(key, value ? "true" : "false");
+      else for (const item of value) fd.append(key, item); // repeated field, one per item
+    }
+    return fd;
+  }
+
+  async #audio(audio: AudioInput, options: RequestOptions): Promise<{ blob: Blob; name: string }> {
+    if (audio == null) throw new TypeError("`audio` is required.");
+    if (audio instanceof Blob) {
+      const own = (audio as { name?: unknown }).name;
+      return { blob: audio, name: typeof own === "string" ? own : "audio" };
+    }
+    if (audio instanceof ArrayBuffer || ArrayBuffer.isView(audio)) return { blob: toBlob(audio), name: "audio" };
+    if (typeof audio === "string" && /^https?:\/\//i.test(audio)) return this.#download(new URL(audio), options);
+    if (audio instanceof URL) {
+      if (audio.protocol === "http:" || audio.protocol === "https:") return this.#download(audio, options);
+      if (audio.protocol === "file:") return readPath(audio);
+      throw new TypeError(`Can't read audio from a ${audio.protocol} URL: use http(s), file, a path or bytes.`);
+    }
+    if (typeof audio === "string") {
+      if (!audio.trim()) throw new TypeError("`audio` is an empty path.");
+      return readPath(audio);
+    }
+    throw new TypeError("`audio` must be a file path, an http(s) URL, a Uint8Array, Buffer, ArrayBuffer or Blob.");
+  }
+
+  /** Downloads audio with no Authorization or Little Voice headers, following redirects. No retries. */
+  async #download(url: URL, options: RequestOptions): Promise<{ blob: Blob; name: string }> {
+    const where = `${url.origin}${url.pathname}`; // no query: it may hold a signed token
+    const timeout = options.timeout ?? this.timeout;
+    let response: Response;
+    try {
+      response = await this.#fetchWithTimeout(url.href, { method: "GET", redirect: "follow" }, timeout, options.signal);
+    } catch (err) {
+      if (err instanceof APITimeoutError) throw new APITimeoutError(`Could not download audio from ${where}: timed out after ${timeout} ms.`, { cause: err });
+      if (err instanceof APIConnectionError) throw new APIConnectionError(`Could not download audio from ${where}: ${err.message}`, { cause: err });
+      throw err;
+    }
+    const tooBig = () => new LittleVoiceError(`Could not download audio from ${where}: larger than 50 MB.`);
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => {});
+      throw new LittleVoiceError(`Could not download audio from ${where}: HTTP ${response.status}`);
+    }
+    const length = Number(response.headers.get("content-length"));
+    if (Number.isFinite(length) && length > MAX_DOWNLOAD_BYTES) {
+      await response.body?.cancel().catch(() => {});
+      throw tooBig();
+    }
+    const parts: Uint8Array[] = [];
+    let total = 0;
+    if (response.body) {
+      const reader = response.body.getReader();
+      for (;;) {
+        let chunk: ReadableStreamReadResult<Uint8Array>;
+        try {
+          chunk = await reader.read();
+        } catch (err) {
+          throw new APIConnectionError(`Could not download audio from ${where}: ${(err as Error)?.message ?? err}`, { cause: err });
+        }
+        if (chunk.done) break;
+        total += chunk.value.byteLength;
+        if (total > MAX_DOWNLOAD_BYTES) {
+          await reader.cancel().catch(() => {});
+          throw tooBig();
+        }
+        parts.push(chunk.value);
+      }
+    }
+    const last = decodeSegment(url.pathname.split("/").pop() ?? "");
+    return { blob: new Blob(parts as BlobPart[], { type: "application/octet-stream" }), name: last || "audio" };
+  }
+
   async #fetchWithTimeout(url: string, init: RequestInit, timeout: number, signal?: AbortSignal): Promise<Response> {
     const controller = new AbortController();
     let timedOut = false;
@@ -263,29 +391,114 @@ export class LittleVoice {
   }
 }
 
-async function form(params: AudioParams, fields: Record<string, FormValue>): Promise<FormData> {
-  const { audio, filename } = params;
-  if (audio == null) throw new TypeError("`audio` is required.");
-  let blob: Blob;
-  if (audio instanceof Blob) blob = audio;
-  else if (audio instanceof ArrayBuffer || ArrayBuffer.isView(audio)) {
-    // Copy into a fresh ArrayBuffer: a Node Buffer may be a view into a larger shared pool.
-    const bytes = audio instanceof ArrayBuffer ? new Uint8Array(audio) : new Uint8Array(audio.buffer, audio.byteOffset, audio.byteLength);
-    blob = new Blob([bytes.slice()], { type: "application/octet-stream" });
-  } else throw new TypeError("`audio` must be a Uint8Array, Buffer, ArrayBuffer or Blob.");
+const REQUEST_OPTION_KEYS = new Set(["signal", "timeout", "maxRetries"]);
 
-  const own = (audio as { name?: unknown }).name;
-  const name = filename?.trim() ? filename : typeof own === "string" ? own : "audio";
-  const fd = new FormData();
-  fd.append("audio", blob, typeof name === "string" ? baseName(name) : "audio");
-  for (const [key, value] of Object.entries(fields)) {
-    if (value === undefined || value === null) continue;
-    if (typeof value === "string") fd.append(key, value);
-    else if (typeof value === "number") fd.append(key, formatNumber(value));
-    else if (typeof value === "boolean") fd.append(key, value ? "true" : "false");
-    else for (const item of value) fd.append(key, item); // repeated field, one per item
+/** True for a params object (`{ audio, ... }`), as opposed to audio given on its own. */
+function isParams(value: unknown): value is AudioParams {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !(value instanceof Blob) &&
+    !(value instanceof ArrayBuffer) &&
+    !ArrayBuffer.isView(value) &&
+    !(value instanceof URL) &&
+    "audio" in value
+  );
+}
+
+/**
+ * Turns either calling form into `[params, requestOptions]`. Object form: `(params, options?)`.
+ * Positional form: `(audio, ...named, options?)`, where `options` mixes the method's options with
+ * the request options.
+ */
+function split<P extends AudioParams>(args: readonly unknown[], named: readonly string[]): [P, RequestOptions] {
+  if (isParams(args[0])) {
+    // Object form: the second argument may add method options (e.g. `score(samples.word, { scores: true })`).
+    const params: Record<string, unknown> = { ...args[0] };
+    const request: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries((args[1] ?? {}) as Record<string, unknown>)) {
+      if (REQUEST_OPTION_KEYS.has(key)) request[key] = value;
+      else if (value !== undefined) params[key] = value;
+    }
+    return [params as unknown as P, request as RequestOptions];
   }
-  return fd;
+  const params: Record<string, unknown> = { audio: args[0] };
+  named.forEach((key, i) => {
+    const value = args[i + 1];
+    if (value !== undefined && value !== null && typeof value !== "string") {
+      throw new TypeError(`\`${key}\` must be a string (the one-line form is (audio, ${named.join(", ")}, options)).`);
+    }
+    if (value != null) params[key] = value;
+  });
+  const request: Record<string, unknown> = {};
+  const rest = (args[named.length + 1] ?? {}) as Record<string, unknown>;
+  for (const [key, value] of Object.entries(rest)) {
+    if (REQUEST_OPTION_KEYS.has(key)) request[key] = value;
+    else if (!named.includes(key) || params[key] === undefined) params[key] = value;
+  }
+  return [params as unknown as P, request as RequestOptions];
+}
+
+/** Resolves score's new option names and their old aliases into the wire fields. */
+function scoreFields(p: ScoreParams): { mode: ScoreMode | undefined; threshold: number | undefined; tolerance: number | undefined } {
+  if (p.scores !== undefined && typeof p.scores !== "boolean") throw new TypeError("scores must be true or false.");
+  const fromScores = p.scores === undefined ? undefined : p.scores ? "gop" : "match";
+  if (fromScores && p.mode && fromScores !== p.mode) {
+    throw new TypeError(`scores: ${p.scores} conflicts with mode: "${p.mode}" (they're the same setting: use scores).`);
+  }
+  let mode: ScoreMode | undefined = fromScores ?? p.mode;
+
+  const threshold = alias("pass_score", p.pass_score, "gop_threshold", p.gop_threshold);
+  checkRange(p.pass_score !== undefined ? "pass_score" : "gop_threshold", threshold);
+  if (p.pass_score !== undefined) {
+    if (mode === "match") throw new TypeError("pass_score needs scores; it can't be used with scores: false.");
+    mode = "gop";
+  }
+
+  const tolerance = alias("allowed_errors", p.allowed_errors, "tolerance", p.tolerance);
+  if (tolerance !== undefined && !(Number.isInteger(tolerance) && tolerance >= 0)) {
+    throw new TypeError(`${p.allowed_errors !== undefined ? "allowed_errors" : "tolerance"} must be a whole number, 0 or more.`);
+  }
+  return { mode, threshold, tolerance };
+}
+
+function alias(name: string, value: number | undefined, oldName: string, oldValue: number | undefined): number | undefined {
+  if (value !== undefined && oldValue !== undefined && value !== oldValue) {
+    throw new TypeError(`${name}: ${value} conflicts with ${oldName}: ${oldValue} (${oldName} is the old name: give just ${name}).`);
+  }
+  return value ?? oldValue;
+}
+
+/** Copies bytes into a Blob. A Node Buffer may be a view into a larger shared pool, so copy just the view. */
+function toBlob(audio: ArrayBuffer | ArrayBufferView): Blob {
+  const bytes = audio instanceof ArrayBuffer ? new Uint8Array(audio) : new Uint8Array(audio.buffer, audio.byteOffset, audio.byteLength);
+  return new Blob([bytes.slice()], { type: "application/octet-stream" });
+}
+
+/** Reads a file (Node only). `node:fs/promises` is loaded only here, so bundles for browsers still work. */
+async function readPath(path: string | URL): Promise<{ blob: Blob; name: string }> {
+  let fs: typeof import("node:fs/promises");
+  try {
+    fs = await import(/* webpackIgnore: true */ /* @vite-ignore */ "node:fs/promises");
+  } catch (cause) {
+    throw new LittleVoiceError("Reading audio from a file path needs Node: pass bytes, a Blob or a URL instead.", { cause });
+  }
+  let data: Uint8Array;
+  try {
+    data = await fs.readFile(path);
+  } catch (cause) {
+    throw new LittleVoiceError(`Could not read the audio file: ${(cause as Error)?.message ?? cause}`, { cause });
+  }
+  const name = typeof path === "string" ? path : decodeSegment(path.pathname.split("/").pop() ?? "");
+  return { blob: toBlob(data), name };
+}
+
+function decodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
 }
 
 /** The last part of a path, trimmed, so no directory names leave the machine; "audio" when empty. */
