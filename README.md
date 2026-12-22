@@ -173,9 +173,12 @@ if (reading.flags.includes(ReadFlags.NOISY_AUDIO)) console.log("Noisy recording:
 
 ## Usage
 
-Calls made with a key include `usage`: your tier, this call's billed seconds and cost, minutes
-used and remaining (`minutes_remaining` is a number, or `"unlimited"` on Custom plans), and
-requests left this minute. Errors carry it too, as `err.usage`.
+Calls made with a key include `usage`: your tier, this call's billed seconds, rate and cost,
+minutes used (`minutes_used_period` is `"lifetime"` on Free, `"calendar_month"` otherwise) and
+remaining, and requests left this minute. Every plan is prepaid, Custom included, so
+`minutes_remaining` is always a number; `next_expiry` (YYYY-MM-DD) appears on any tier when some
+of your minutes have an expiry date. `rate_usd_per_minute` is the rate actually paid for the call
+and can be a blended value such as `0.04333`. Errors carry `usage` too, as `err.usage`.
 
 ## Scores and teachers
 

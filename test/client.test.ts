@@ -460,10 +460,15 @@ describe("errors", () => {
     expect(seen).toHaveLength(1);
   });
 
-  it("reports an unlimited balance", async () => {
-    replies.push({ status: 422, body: { ...err("no_speech"), usage: { ...usage, tier: "custom", minutes_remaining: "unlimited" } } });
+  it("reports a Custom (prepaid) balance as a number, with next_expiry", async () => {
+    const custom = { ...usage, tier: "custom", price_plan: "custom-acme", rate_usd_per_minute: 0.04333, minutes_remaining: 412.5, next_expiry: "2027-06-01" };
+    replies.push({ status: 422, body: { ...err("no_speech"), usage: custom } });
     const e = (await client().phonemes({ audio }).catch((x) => x)) as APIError;
-    expect(e.usage?.minutes_remaining).toBe("unlimited");
+    expect(e.usage?.minutes_remaining).toBe(412.5);
+    expect(e.usage?.next_expiry).toBe("2027-06-01");
+    expect(e.usage?.rate_usd_per_minute).toBe(0.04333);
+    expect(e.usage?.minutes_used_period).toBe("calendar_month");
+    expect(e.usage).not.toHaveProperty("cycle_cost_usd");
   });
 });
 

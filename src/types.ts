@@ -28,7 +28,7 @@ export interface ModelInfo {
 export interface Usage {
   tier: "free" | "payg" | "custom" | (string & {});
   price_plan: string;
-  /** US dollars per audio minute for this call, after any volume discount. */
+  /** US dollars per audio minute actually paid for this call; can be a blended rate (e.g. 0.04333). */
   rate_usd_per_minute: number;
   /** Billed length of this call in seconds (0 when nothing was billed). */
   this_call_seconds: number;
@@ -36,15 +36,12 @@ export interface Usage {
   requests_per_minute_limit: number;
   requests_remaining_this_minute?: number | null;
   minutes_used: number;
-  minutes_used_period: "lifetime" | "calendar_month" | "billing_cycle" | (string & {});
-  /** Prepaid minutes left, or `"unlimited"` (Custom). */
-  minutes_remaining: number | "unlimited";
-  /** Pay as you go: when the oldest minute pack expires (YYYY-MM-DD). */
+  /** `"lifetime"` on Free; `"calendar_month"` on Pay as you go and Custom. */
+  minutes_used_period: "lifetime" | "calendar_month" | (string & {});
+  /** Prepaid minutes left. Every tier, Custom included, is prepaid, so this is always a number. */
+  minutes_remaining: number;
+  /** When the soonest-expiring minutes expire (YYYY-MM-DD), on any tier; absent when no minutes expire. */
   next_expiry?: string | null;
-  /** Custom only. */
-  cycle_cost_usd?: number | null;
-  /** Custom only, ISO 8601. */
-  cycle_ends?: string | null;
 }
 
 export interface Health {
