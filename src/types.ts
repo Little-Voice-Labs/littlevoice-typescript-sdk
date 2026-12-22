@@ -16,14 +16,6 @@ import type {
  * returns are exactly what the API sent. Fields marked optional may be absent or null.
  */
 
-/** A model and the exact commit of its weights, so any result can be traced. */
-export interface ModelInfo {
-  id: string;
-  revision: string;
-  /** How the model's weights are quantized, when they are (e.g. the phonetic model behind /v1/explain). */
-  quantized?: string | null;
-}
-
 /** The key's limits and the customer's minutes and costs. Present on every call made with a valid key. */
 export interface Usage {
   tier: "free" | "payg" | "custom" | (string & {});
@@ -48,10 +40,8 @@ export interface Health {
   status: ValueOf<typeof HealthStatuses> | (string & {});
   detail?: string | null;
   threads?: number | null;
-  model: ModelInfo;
   littlevoice_version: string;
   word_service: ValueOf<typeof WordServiceStatuses> | (string & {});
-  word_model?: ModelInfo | null;
 }
 
 interface Traced {
@@ -68,7 +58,6 @@ export interface PhoneSymbol {
 }
 
 export interface PhonemesResult extends Traced {
-  model: ModelInfo;
   /** What was heard, in IPA, in the form the scorer compares. */
   heard_ipa: string;
   /** The model's own output before normalisation. */
@@ -133,7 +122,6 @@ export interface PhoneCounts {
 }
 
 export interface ScoreResult extends Traced {
-  model: ModelInfo;
   mode: ScoreMode | (string & {});
   /** gop mode only. */
   gop_threshold?: number;
@@ -170,11 +158,6 @@ export interface AudioQuality {
   noisy: boolean;
 }
 
-export interface WordModels {
-  word?: ModelInfo | null;
-  phonetic?: ModelInfo | null;
-}
-
 export type ReadWordResult = ValueOf<typeof ReadWordResults>;
 
 export interface ReadWord {
@@ -207,7 +190,6 @@ export interface Insertion {
 }
 
 export interface ReadResult extends Traced {
-  models: WordModels;
   passage_words: number;
   attempted_words: number;
   correct_words: number;
@@ -233,7 +215,6 @@ export interface ReadResult extends Traced {
 }
 
 export interface TranscribeResult extends Traced {
-  models: WordModels;
   text: string;
   chunks: Chunk[];
   audio_quality: AudioQuality;
@@ -322,7 +303,6 @@ export interface LowConfidenceWord {
 }
 
 export interface ExplainResult extends Traced {
-  models: WordModels;
   /** The child's words, fillers and restarts included. */
   transcript: string;
   words: ExplainWord[];
@@ -357,7 +337,6 @@ export interface G2PWord {
 }
 
 export interface G2PResult extends Traced {
-  model: ModelInfo;
   text: string;
   expected_ipa: string;
   words: G2PWord[];

@@ -93,7 +93,6 @@ const usage = {
 };
 const err = (code: string, message = "nope", extra: object = {}) => ({
   error: { code, message, ...extra },
-  model: { id: "m", revision: "r" },
   littlevoice_version: "0.1.0",
   usage,
 });
@@ -225,10 +224,6 @@ describe("explain", () => {
   // A realistic body, as the server sends it: optional word marks absent unless set, nulls where
   // the server has no value, and a field this SDK doesn't know yet.
   const explainBody = {
-    models: {
-      word: { id: "word-model", revision: "a".repeat(40), language: "en" },
-      phonetic: { id: "phonetic-model", revision: "b".repeat(40), quantized: "int8" },
-    },
     littlevoice_version: "0.4.0",
     transcript: "um I put the the tens together I mean the ones",
     words: [
@@ -330,8 +325,6 @@ describe("explain", () => {
     replies.push({ status: 200, body: explainBody });
     const r: ExplainResult = await client().explain({ audio, prompt: "How did you solve 23 + 18?", key_terms: ["tens", "regroup", "the"] });
     expect(r).toEqual(explainBody); // exactly what the server sent
-    expect(r.models.phonetic?.quantized).toBe("int8");
-    expect(r.models.word?.quantized).toBeUndefined();
     expect(r.transcript).toContain("the the tens");
     expect(r.words[0]!.filler).toBe(true);
     expect(r.words[1]!.filler).toBeUndefined();
