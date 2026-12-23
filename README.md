@@ -89,7 +89,7 @@ Each method has a one-line form, `(audio, text-or-passage, options)`, and an obj
 | `transcribe(audio, options?)` | `POST /v1/transcribe` | `filename`. The words heard, transcribed freely. Up to 60 s. |
 | `g2p(text, options?)` | `GET /v1/g2p` | The sounds Little Voice expects for some text. |
 | `health(options?)` | `GET /healthz` | Service status (resolves with `status: "loading"` while the model loads). |
-| `warmup(options?)` | `POST /v1/warmup?source=sdk` | Starts the word model (used by `read`, `transcribe` and `explain`) so the first of those calls doesn't wait for a cold start. Returns at once with `status` (`WarmupStatuses`: `"warming"`, `"warm"` or `"skipped"`); needs no key and uses no minutes. Call it when a user is about to record. |
+| `warmup(options?)` | `POST /v1/warmup?source=sdk` | Starts the word model (used by `read`, `transcribe` and `explain`) so the first of those calls doesn't wait for a cold start. Returns at once with `status` (`WarmupStatuses`: `"warming"`, `"warm"` or `"skipped"`); needs no key and uses no minutes. Call it when a user is about to record. Too many from one address throw `RateLimitError` at once (not retried). |
 
 Every method also takes the request options `{ signal?, timeout?, maxRetries? }`, mixed into its
 last argument.

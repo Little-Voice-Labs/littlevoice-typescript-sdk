@@ -427,13 +427,22 @@ describe("warmup", () => {
     expect(seen[0]!.form).toBeUndefined();
   });
 
-  it("raises RateLimitError on 429", async () => {
-    replies.push({ status: 429, body: { error: { code: "rate_limited", message: "slow down" } }, headers: { "retry-after": "5" } });
-    const lv = client({ maxRetries: 0 });
+  it("raises RateLimitError on 429 at once, without retrying", async () => {
+    replies.push({ status: 429, body: { error: { code: "rate_limited", message: "slow down" } }, headers: { "retry-after": "3600" } });
+    const lv = client({ maxRetries: 2 });
     const e = await lv.warmup().catch((x) => x);
     expect(e).toBeInstanceOf(RateLimitError);
     expect(e.code).toBe("rate_limited");
-    expect(e.retryAfter).toBe(5);
+    expect(e.retryAfter).toBe(3600);
+    expect(seen).toHaveLength(1);
+  });
+
+  it("still retries a 503", async () => {
+    replies.push({ status: 503, body: { error: { code: "unavailable", message: "busy" } } });
+    replies.push({ status: 202, body: { status: "warm" } });
+    const w = await client({ maxRetries: 2 }).warmup();
+    expect(w.status).toBe(WarmupStatuses.WARM);
+    expect(seen).toHaveLength(2);
   });
 });
 

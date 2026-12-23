@@ -156,10 +156,11 @@ export class LittleVoice {
   /**
    * Starts the word model (used by read, transcribe and explain) so the first of those calls
    * doesn't wait for a cold start. Returns at once; needs no API key and uses no minutes. Call it
-   * when a user is about to record.
+   * when a user is about to record. A 429 (too many warm-ups from this address) throws
+   * RateLimitError at once: it isn't retried, since the wait can be up to an hour.
    */
   warmup(options?: RequestOptions): Promise<WarmupResult> {
-    return this.#request<WarmupResult>("POST", "/v1/warmup?source=sdk", undefined, options);
+    return this.#request<WarmupResult>("POST", "/v1/warmup?source=sdk", undefined, options, [], false);
   }
 
   /** The sounds heard, in IPA, with timings. No target needed. Up to 60 s of audio. */
@@ -257,6 +258,7 @@ export class LittleVoice {
     body: FormData | undefined,
     options: RequestOptions = {},
     okStatuses: number[] = [],
+    retry429 = true,
   ): Promise<T> {
     const maxRetries = options.maxRetries ?? this.maxRetries;
     const timeout = options.timeout ?? this.timeout;
@@ -288,7 +290,7 @@ export class LittleVoice {
       }
 
       const error = toAPIError(response, text);
-      if (attempt < maxRetries && shouldRetry(error)) {
+      if (attempt < maxRetries && shouldRetry(error) && (retry429 || error.status !== 429)) {
         const wait = error.retryAfter !== undefined ? Math.min(error.retryAfter, MAX_RETRY_AFTER_S) * 1000 : backoff(attempt);
         await this.sleep(wait);
         continue;
