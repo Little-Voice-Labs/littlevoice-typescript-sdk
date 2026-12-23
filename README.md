@@ -237,3 +237,7 @@ LITTLEVOICE_LIVE_BASE_URL=http://127.0.0.1:8080 npm test
 npx tsx examples/quickstart.ts                  # scores the bundled sample
 npx tsx examples/quickstart.ts ship.wav "ship"  # your own file
 ```
+
+## License
+
+MIT. See [LICENSE](LICENSE).
