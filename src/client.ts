@@ -6,10 +6,14 @@ import {
   type APIError,
 } from "./errors.js";
 import type {
+  CheckoutResult,
   ExplainResult,
   G2PResult,
   Health,
+  OffersResult,
   PhonemesResult,
+  PricingResult,
+  PurchasesResult,
   ReadResult,
   ScoreMode,
   ScoreResult,
@@ -109,6 +113,11 @@ export interface ExplainParams extends AudioParams {
   count_like_as_filler?: boolean;
 }
 
+/** What to buy with `checkout()`: exactly one of `pack` or `offer`. */
+export type CheckoutParams =
+  | { /** A pack code from `pricing()`, e.g. "starter". */ pack: string; offer?: undefined }
+  | { pack?: undefined; /** A custom offer id from `offers()`. */ offer: string };
+
 /** Options for the one-line `score(audio, text, options)`: the score options plus the request options. */
 export type ScoreOptions = Omit<ScoreParams, "audio" | "text"> & RequestOptions;
 /** Options for the one-line `read(audio, passage, options)`. */
@@ -122,6 +131,12 @@ export type AudioOptions = Omit<AudioParams, "audio"> & RequestOptions;
 const MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024;
 
 type FormValue = string | number | boolean | readonly string[] | undefined;
+
+/** A request body: multipart form data, or a value sent as JSON. */
+type Body = FormData | { json: unknown } | undefined;
+
+/** Which failures `#request` retries: all the usual ones, all but 429, or none. */
+type RetryPolicy = "normal" | "not429" | "never";
 
 /** Client for the Little Voice API. */
 export class LittleVoice {
@@ -160,7 +175,40 @@ export class LittleVoice {
    * RateLimitError at once: it isn't retried, since the wait can be up to an hour.
    */
   warmup(options?: RequestOptions): Promise<WarmupResult> {
-    return this.#request<WarmupResult>("POST", "/v1/warmup?source=sdk", undefined, options, [], false);
+    return this.#request<WarmupResult>("POST", "/v1/warmup?source=sdk", undefined, options, [], "not429");
+  }
+
+  /** Public prices: the packs on sale, their rates and the free minutes. Needs no API key. */
+  pricing(options?: RequestOptions): Promise<PricingResult> {
+    return this.#request("GET", "/v1/pricing", undefined, options);
+  }
+
+  /** Your account's private custom offers that can be bought now. */
+  offers(options?: RequestOptions): Promise<OffersResult> {
+    return this.#request("GET", "/v1/offers", undefined, options);
+  }
+
+  /** Your recent purchases, newest first, and their state. */
+  purchases(options?: RequestOptions): Promise<PurchasesResult> {
+    return this.#request("GET", "/v1/purchases", undefined, options);
+  }
+
+  /**
+   * Starts a checkout for one pack (a code from pricing()) or one of your custom offers (an id
+   * from offers()). Open checkout_url in a browser to pay; the minutes are added once payment
+   * clears (see purchases()). Never retried, so a failure can't open a second checkout.
+   *
+   *     const { checkout_url } = await lv.checkout({ pack: "starter" })
+   *
+   * `options.maxRetries` is ignored: this call is always made once.
+   */
+  checkout(params: CheckoutParams, options?: RequestOptions): Promise<CheckoutResult> {
+    const { pack, offer } = (params ?? {}) as { pack?: unknown; offer?: unknown };
+    const given = (v: unknown) => v !== undefined && v !== null;
+    if (given(pack) === given(offer)) throw new TypeError("checkout() needs exactly one of `pack` or `offer`.");
+    const [name, value] = given(pack) ? ["pack", pack] : ["offer", offer];
+    if (typeof value !== "string" || !value.trim()) throw new TypeError(`checkout() needs \`${name}\` to be a non-empty string.`);
+    return this.#request("POST", "/v1/checkout", { json: { [name]: value } }, options, [], "never");
   }
 
   /** The sounds heard, in IPA, with timings. No target needed. Up to 60 s of audio. */
@@ -255,23 +303,29 @@ export class LittleVoice {
   async #request<T>(
     method: string,
     path: string,
-    body: FormData | undefined,
+    body: Body,
     options: RequestOptions = {},
     okStatuses: number[] = [],
-    retry429 = true,
+    retry: RetryPolicy = "normal",
   ): Promise<T> {
-    const maxRetries = options.maxRetries ?? this.maxRetries;
+    const maxRetries = retry === "never" ? 0 : (options.maxRetries ?? this.maxRetries);
     const timeout = options.timeout ?? this.timeout;
     const headers: Record<string, string> = {
       Accept: "application/json",
       "User-Agent": `littlevoice-typescript/${VERSION}`,
     };
     if (this.#apiKey) headers.Authorization = `Bearer ${this.#apiKey}`;
+    let payload: FormData | string | undefined;
+    if (body instanceof FormData || body === undefined) payload = body;
+    else {
+      headers["Content-Type"] = "application/json";
+      payload = JSON.stringify(body.json);
+    }
 
     for (let attempt = 0; ; attempt++) {
       let response: Response;
       try {
-        response = await this.#fetchWithTimeout(`${this.baseUrl}${path}`, { method, headers, body }, timeout, options.signal);
+        response = await this.#fetchWithTimeout(`${this.baseUrl}${path}`, { method, headers, body: payload }, timeout, options.signal);
       } catch (err) {
         if (err instanceof APIConnectionError && !options.signal?.aborted && attempt < maxRetries) {
           await this.sleep(backoff(attempt));
@@ -290,7 +344,7 @@ export class LittleVoice {
       }
 
       const error = toAPIError(response, text);
-      if (attempt < maxRetries && shouldRetry(error) && (retry429 || error.status !== 429)) {
+      if (attempt < maxRetries && shouldRetry(error) && (retry !== "not429" || error.status !== 429)) {
         const wait = error.retryAfter !== undefined ? Math.min(error.retryAfter, MAX_RETRY_AFTER_S) * 1000 : backoff(attempt);
         await this.sleep(wait);
         continue;

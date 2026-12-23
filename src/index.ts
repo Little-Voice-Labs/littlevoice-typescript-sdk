@@ -2,6 +2,7 @@ export { LittleVoice, DEFAULT_BASE_URL } from "./client.js";
 export type {
   AudioInput,
   AudioOptions,
+  CheckoutParams,
   ClientOptions,
   ExplainOptions,
   ExplainParams,
@@ -32,6 +33,7 @@ export {
   HealthStatuses,
   InsertionTypes,
   PhoneErrorTypes,
+  PurchaseStatuses,
   ReadFlags,
   ReadWordResults,
   ScoreModes,

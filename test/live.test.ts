@@ -60,6 +60,18 @@ describe.skipIf(!baseUrl)("live server", () => {
     expect(r.notes.length).toBeGreaterThan(0);
   }, SLOW);
 
+  it("pricing (no key)", async () => {
+    const r = await new LittleVoice({ baseUrl, apiKey: "" }).pricing();
+    expect(r.currency).toBeTruthy();
+    expect(r.packs.length).toBeGreaterThan(0);
+    expect(typeof r.packs[0]!.rate_usd_per_minute).toBe("string");
+  });
+
+  it.skipIf(!process.env.LITTLEVOICE_LIVE_API_KEY)("offers and purchases", async () => {
+    expect(Array.isArray((await lv.offers()).offers)).toBe(true);
+    expect(Array.isArray((await lv.purchases()).purchases)).toBe(true);
+  });
+
   it("g2p", async () => {
     const r = await lv.g2p("ship red");
     expect(r.words).toHaveLength(2);

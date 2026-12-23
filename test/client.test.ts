@@ -6,10 +6,12 @@ import {
   APIError,
   APITimeoutError,
   AuthenticationError,
+  ErrorCodes,
   ExplainFlags,
   InsufficientMinutesError,
   LittleVoice,
   PermissionDeniedError,
+  PurchaseStatuses,
   RateLimitError,
   SelfCorrectionTypes,
   VERSION,
@@ -23,6 +25,8 @@ interface Seen {
   url: string;
   headers: IncomingMessage["headers"];
   form?: FormData;
+  /** The raw body, when it was sent as JSON. */
+  json?: string;
 }
 
 type Reply = { status: number; body: unknown; headers?: Record<string, string> } | "hang" | "drop";
@@ -38,7 +42,9 @@ beforeAll(async () => {
     for await (const c of req) chunks.push(c as Buffer);
     const raw = Buffer.concat(chunks);
     const entry: Seen = { method: req.method!, url: req.url!, headers: req.headers };
-    if (raw.length) {
+    if (raw.length && req.headers["content-type"]?.startsWith("application/json")) {
+      entry.json = raw.toString("utf8");
+    } else if (raw.length) {
       entry.form = await new Request("http://x", {
         method: "POST",
         headers: { "content-type": req.headers["content-type"]! },
@@ -443,6 +449,253 @@ describe("warmup", () => {
     const w = await client({ maxRetries: 2 }).warmup();
     expect(w.status).toBe(WarmupStatuses.WARM);
     expect(seen).toHaveLength(2);
+  });
+});
+
+describe("billing", () => {
+  const usage = {
+    tier: "payg",
+    price_plan: "payg",
+    rate_usd_per_minute: 0.05,
+    this_call_seconds: 0,
+    this_call_cost_usd: 0,
+    requests_per_minute_limit: 60,
+    requests_remaining_this_minute: 59,
+    minutes_used: 3,
+    minutes_used_period: "calendar_month",
+    minutes_remaining: 197,
+    next_expiry: "2027-12-01",
+  };
+  const pricingBody = {
+    currency: "usd",
+    price_book_version: 2,
+    free_minutes: 30,
+    free_minutes_need_card: false,
+    billing: { unit: "second", minimum_seconds: 1, round_up_to_seconds: 1 },
+    packs: [
+      { code: "starter", name: "Starter", minutes: 200, price_cents: 1000, price_usd: "10.00", rate_cents_per_minute: "5", rate_usd_per_minute: "0.05" },
+      { code: "growth", name: "Growth", minutes: 1000, price_cents: 4500, price_usd: "45.00", rate_cents_per_minute: "4.5", rate_usd_per_minute: "0.045" },
+    ],
+    expiry: { months: 12, applies_to_free_minutes: true },
+  };
+  const offerId = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+  const checkoutId = "f47ac10b-58cc-4372-a567-0e02b2c3d479";
+  const purchase = {
+    pack_code: "starter",
+    offer_id: null,
+    name: "Starter",
+    minutes: 200,
+    price_usd: "10.00",
+    price_book_version: 2,
+  };
+  const checkoutBody = {
+    checkout_id: checkoutId,
+    checkout_url: "https://checkout.stripe.com/c/pay/cs_test_123",
+    purchase,
+    usage,
+  };
+
+  it("pricing() GETs /v1/pricing and parses every field, money as strings", async () => {
+    replies.push({ status: 200, body: pricingBody });
+    const p = await client().pricing();
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.method).toBe("GET");
+    expect(seen[0]!.url).toBe("/v1/pricing");
+    expect(seen[0]!.headers.accept).toBe("application/json");
+    expect(seen[0]!.headers["user-agent"]).toBe(`littlevoice-typescript/${VERSION}`);
+    expect(seen[0]!.headers["content-type"]).toBeUndefined();
+    expect(seen[0]!.form).toBeUndefined();
+    expect(seen[0]!.json).toBeUndefined();
+    expect(p).toEqual(pricingBody);
+    expect(p.currency).toBe("usd");
+    expect(p.price_book_version).toBe(2);
+    expect(p.free_minutes).toBe(30);
+    expect(p.free_minutes_need_card).toBe(false);
+    expect(p.billing).toEqual({ unit: "second", minimum_seconds: 1, round_up_to_seconds: 1 });
+    const starter = p.packs[0]!;
+    expect(starter.code).toBe("starter");
+    expect(starter.name).toBe("Starter");
+    expect(starter.minutes).toBe(200);
+    expect(starter.price_cents).toBe(1000);
+    expect(starter.price_usd).toBe("10.00");
+    expect(starter.rate_cents_per_minute).toBe("5");
+    expect(starter.rate_usd_per_minute).toBe("0.05");
+    expect(p.packs[1]!.rate_cents_per_minute).toBe("4.5");
+    expect(p.expiry).toEqual({ months: 12, applies_to_free_minutes: true });
+  });
+
+  it("pricing() works with no key and sends no Authorization", async () => {
+    replies.push({ status: 200, body: pricingBody });
+    await new TestClient({ apiKey: "", baseUrl }).pricing();
+    expect(seen[0]!.headers.authorization).toBeUndefined();
+  });
+
+  it("pricing() retries 503 pricing_unavailable", async () => {
+    replies.push({ status: 503, body: { error: { code: "pricing_unavailable", message: "later" } } });
+    replies.push({ status: 200, body: pricingBody });
+    const p = await client().pricing();
+    expect(p.packs).toHaveLength(2);
+    expect(seen).toHaveLength(2);
+  });
+
+  it("offers() GETs /v1/offers with the key and parses offers, nullable last_buy_on and usage", async () => {
+    const body = {
+      offers: [
+        { id: offerId, name: "District plan", minutes: 50000, rate_usd_per_minute: "0.035", price_usd: "1750.00", last_buy_on: "2027-01-31" },
+        { id: "11111111-2222-3333-4444-555555555555", name: "Open-ended", minutes: 1000, rate_usd_per_minute: "0.04", price_usd: "40.00", last_buy_on: null },
+      ],
+      usage,
+    };
+    replies.push({ status: 200, body });
+    const r = await client().offers();
+    expect(seen[0]!.method).toBe("GET");
+    expect(seen[0]!.url).toBe("/v1/offers");
+    expect(seen[0]!.headers.authorization).toBe("Bearer lv_test_abc");
+    expect(r).toEqual(body);
+    const o = r.offers[0]!;
+    expect(o.id).toBe(offerId);
+    expect(o.name).toBe("District plan");
+    expect(o.minutes).toBe(50000);
+    expect(o.rate_usd_per_minute).toBe("0.035");
+    expect(o.price_usd).toBe("1750.00");
+    expect(o.last_buy_on).toBe("2027-01-31");
+    expect(r.offers[1]!.last_buy_on).toBeNull();
+    expect(r.usage!.minutes_remaining).toBe(197);
+  });
+
+  it("offers() parses an empty list", async () => {
+    replies.push({ status: 200, body: { offers: [], usage } });
+    expect((await client().offers()).offers).toEqual([]);
+  });
+
+  it("offers() without a key raises AuthenticationError", async () => {
+    replies.push({ status: 401, body: { error: { code: "invalid_api_key", message: "Custom offers need an API key." } } });
+    const e = await new TestClient({ apiKey: "", baseUrl }).offers().catch((x) => x);
+    expect(e).toBeInstanceOf(AuthenticationError);
+    expect(e.code).toBe(ErrorCodes.INVALID_API_KEY);
+  });
+
+  it("purchases() GETs /v1/purchases and parses every field, nullable ones too", async () => {
+    const body = {
+      purchases: [
+        { checkout_id: checkoutId, pack_code: null, offer_id: offerId, name: "District plan", minutes: 50000, price_usd: "1750.00", status: "payment_pending", created_at: "2026-12-20T10:00:00+00:00", paid_at: null },
+        { checkout_id: "a0000000-0000-0000-0000-000000000001", pack_code: "starter", offer_id: null, name: "Starter", minutes: 200, price_usd: "10.00", status: "paid", created_at: "2026-12-01T09:00:00+00:00", paid_at: "2026-12-01T09:02:13+00:00" },
+      ],
+      usage,
+    };
+    replies.push({ status: 200, body });
+    const r = await client().purchases();
+    expect(seen[0]!.method).toBe("GET");
+    expect(seen[0]!.url).toBe("/v1/purchases");
+    expect(seen[0]!.headers.authorization).toBe("Bearer lv_test_abc");
+    expect(r).toEqual(body);
+    const [pending, paid] = r.purchases;
+    expect(pending!.checkout_id).toBe(checkoutId);
+    expect(pending!.pack_code).toBeNull();
+    expect(pending!.offer_id).toBe(offerId);
+    expect(pending!.name).toBe("District plan");
+    expect(pending!.minutes).toBe(50000);
+    expect(pending!.price_usd).toBe("1750.00");
+    expect(pending!.status).toBe(PurchaseStatuses.PAYMENT_PENDING);
+    expect(pending!.created_at).toBe("2026-12-20T10:00:00+00:00");
+    expect(pending!.paid_at).toBeNull();
+    expect(paid!.pack_code).toBe("starter");
+    expect(paid!.offer_id).toBeNull();
+    expect(paid!.status).toBe(PurchaseStatuses.PAID);
+    expect(paid!.paid_at).toBe("2026-12-01T09:02:13+00:00");
+    expect(r.usage!.tier).toBe("payg");
+  });
+
+  it("purchases() is retried on 503 like other calls", async () => {
+    replies.push({ status: 503, body: { error: { code: "service_unavailable", message: "busy" } } });
+    replies.push({ status: 200, body: { purchases: [], usage } });
+    const lv = client({ maxRetries: 2 });
+    const r = await lv.purchases();
+    expect(r.purchases).toEqual([]);
+    expect(seen).toHaveLength(2);
+    expect(lv.waits).toHaveLength(1);
+  });
+
+  it("checkout({ pack }) POSTs JSON and parses the result", async () => {
+    replies.push({ status: 201, body: checkoutBody });
+    const r = await client().checkout({ pack: "starter" });
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.method).toBe("POST");
+    expect(seen[0]!.url).toBe("/v1/checkout");
+    expect(seen[0]!.headers["content-type"]).toBe("application/json");
+    expect(seen[0]!.headers.accept).toBe("application/json");
+    expect(seen[0]!.headers.authorization).toBe("Bearer lv_test_abc");
+    expect(seen[0]!.headers["user-agent"]).toBe(`littlevoice-typescript/${VERSION}`);
+    expect(seen[0]!.json).toBe('{"pack":"starter"}');
+    expect(r).toEqual(checkoutBody);
+    expect(r.checkout_id).toBe(checkoutId);
+    expect(r.checkout_url).toBe("https://checkout.stripe.com/c/pay/cs_test_123");
+    expect(r.purchase.pack_code).toBe("starter");
+    expect(r.purchase.offer_id).toBeNull();
+    expect(r.purchase.name).toBe("Starter");
+    expect(r.purchase.minutes).toBe(200);
+    expect(r.purchase.price_usd).toBe("10.00");
+    expect(r.purchase.price_book_version).toBe(2);
+    expect(r.usage!.minutes_remaining).toBe(197);
+  });
+
+  it("checkout({ offer }) sends only the offer id; usage may be absent", async () => {
+    const body = { checkout_id: checkoutId, checkout_url: "https://checkout.stripe.com/x", purchase: { ...purchase, pack_code: null, offer_id: offerId, name: "District plan", minutes: 50000, price_usd: "1750.00" } };
+    replies.push({ status: 201, body });
+    const r = await client().checkout({ offer: offerId });
+    expect(seen[0]!.json).toBe(`{"offer":"${offerId}"}`);
+    expect(r.purchase.pack_code).toBeNull();
+    expect(r.purchase.offer_id).toBe(offerId);
+    expect(r.usage).toBeUndefined();
+  });
+
+  it("checkout() validates before sending anything", async () => {
+    const lv = client();
+    const bad: unknown[] = [{}, { pack: "starter", offer: offerId }, { pack: "" }, { offer: "" }, { pack: "  " }, { pack: 5 }, undefined, null];
+    for (const params of bad) {
+      expect(() => lv.checkout(params as never)).toThrow(TypeError);
+    }
+    expect(seen).toHaveLength(0);
+  });
+
+  it("checkout() is not retried on 503, even with maxRetries set", async () => {
+    replies.push({ status: 503, body: { error: { code: "billing_unavailable", message: "Buying minutes isn't open yet." } } });
+    replies.push({ status: 201, body: checkoutBody });
+    const lv = client({ maxRetries: 2 });
+    const e = await lv.checkout({ pack: "starter" }, { maxRetries: 5 }).catch((x) => x);
+    expect(e).toBeInstanceOf(APIError);
+    expect(e.status).toBe(503);
+    expect(e.code).toBe(ErrorCodes.BILLING_UNAVAILABLE);
+    expect(seen).toHaveLength(1);
+    expect(lv.waits).toEqual([]);
+  });
+
+  it("checkout() is not retried on 429 rate_limited", async () => {
+    replies.push({ status: 429, body: { error: { code: "rate_limited", message: "slow down" } }, headers: { "retry-after": "1" } });
+    const e = await client().checkout({ pack: "starter" }).catch((x) => x);
+    expect(e).toBeInstanceOf(RateLimitError);
+    expect(seen).toHaveLength(1);
+  });
+
+  it("checkout() is not retried on a connection error", async () => {
+    replies.push("drop", "drop", "drop");
+    const lv = client({ maxRetries: 2 });
+    const e = await lv.checkout({ pack: "starter" }).catch((x) => x);
+    expect(e).toBeInstanceOf(APIConnectionError);
+    expect(seen).toHaveLength(1);
+    expect(lv.waits).toEqual([]);
+  });
+
+  it("checkout() maps unknown_pack, unknown_offer and invalid_request to APIError", async () => {
+    for (const [status, code] of [[404, "unknown_pack"], [404, "unknown_offer"], [422, "invalid_request"]] as const) {
+      replies.push({ status, body: { error: { code, message: "no" } } });
+      const e = await client().checkout({ pack: "nope" }).catch((x) => x);
+      expect(e).toBeInstanceOf(APIError);
+      expect(e.constructor).toBe(APIError);
+      expect(e.status).toBe(status);
+      expect(e.code).toBe(code);
+    }
+    expect(seen).toHaveLength(3);
   });
 });
 

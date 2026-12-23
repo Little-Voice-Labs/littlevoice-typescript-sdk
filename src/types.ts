@@ -4,6 +4,7 @@ import type {
   HealthStatuses,
   InsertionTypes,
   PhoneErrorTypes,
+  PurchaseStatuses,
   ReadWordResults,
   ScoreModes,
   SelfCorrectionTypes,
@@ -346,4 +347,118 @@ export interface G2PResult extends Traced {
   text: string;
   expected_ipa: string;
   words: G2PWord[];
+}
+
+// ---- billing: /v1/pricing, /v1/offers, /v1/purchases, /v1/checkout ------------------------
+// Money and rates are decimal strings (e.g. "10.00", "0.05"), never floats: parse them with a
+// decimal library if you need to do arithmetic.
+
+/** How calls are billed. */
+export interface PricingBilling {
+  /** "second": calls are billed by the second. */
+  unit: "second" | (string & {});
+  /** The least a billed call costs, in seconds. */
+  minimum_seconds: number;
+  /** Billed length is rounded up to a multiple of this many seconds. */
+  round_up_to_seconds: number;
+}
+
+/** A pack of minutes on sale. */
+export interface PricePack {
+  /** Pass this to `checkout({ pack })`. */
+  code: string;
+  name: string;
+  minutes: number;
+  price_cents: number;
+  /** e.g. "10.00". */
+  price_usd: string;
+  /** e.g. "5". */
+  rate_cents_per_minute: string;
+  /** e.g. "0.05". */
+  rate_usd_per_minute: string;
+}
+
+/** When bought minutes expire. */
+export interface PricingExpiry {
+  /** Minutes expire this many months after purchase. */
+  months: number;
+  /** Whether the free minutes expire too. */
+  applies_to_free_minutes: boolean;
+}
+
+/** What `pricing()` returns. No `usage`: the endpoint needs no key. */
+export interface PricingResult {
+  /** e.g. "usd". */
+  currency: string;
+  price_book_version: number;
+  free_minutes: number;
+  free_minutes_need_card: boolean;
+  billing: PricingBilling;
+  packs: PricePack[];
+  expiry: PricingExpiry;
+}
+
+/** A private custom offer for your account. */
+export interface Offer {
+  /** Pass this to `checkout({ offer })`. */
+  id: string;
+  name: string;
+  minutes: number;
+  /** e.g. "0.035". */
+  rate_usd_per_minute: string;
+  /** e.g. "1750.00". */
+  price_usd: string;
+  /** The last day it can be bought (YYYY-MM-DD); null when it doesn't lapse. */
+  last_buy_on: string | null;
+}
+
+export interface OffersResult {
+  offers: Offer[];
+  usage?: Usage | null;
+}
+
+export type PurchaseStatus = ValueOf<typeof PurchaseStatuses>;
+
+/** One purchase of minutes. */
+export interface Purchase {
+  checkout_id: string;
+  /** The pack bought; null for a custom offer. */
+  pack_code: string | null;
+  /** The custom offer bought; null for a pack. */
+  offer_id: string | null;
+  name: string;
+  minutes: number;
+  /** e.g. "10.00". */
+  price_usd: string;
+  status: PurchaseStatus | (string & {});
+  /** ISO 8601 date-time. */
+  created_at: string;
+  /** ISO 8601 date-time; null until paid. */
+  paid_at: string | null;
+}
+
+export interface PurchasesResult {
+  /** Newest first, up to 20. */
+  purchases: Purchase[];
+  usage?: Usage | null;
+}
+
+/** What a checkout is for. */
+export interface CheckoutPurchase {
+  pack_code: string | null;
+  offer_id: string | null;
+  name: string;
+  minutes: number;
+  /** e.g. "10.00". */
+  price_usd: string;
+  price_book_version: number;
+}
+
+/** What `checkout()` returns. */
+export interface CheckoutResult {
+  checkout_id: string;
+  /** Open this in a browser to pay. */
+  checkout_url: string;
+  purchase: CheckoutPurchase;
+  usage?: Usage | null;
 }

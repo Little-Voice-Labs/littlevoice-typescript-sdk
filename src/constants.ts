@@ -112,6 +112,20 @@ export const WarmupStatuses = {
   SKIPPED: "skipped",
 } as const;
 
+/** Values of `Purchase.status`: where a purchase has got to. */
+export const PurchaseStatuses = {
+  /** Checkout started; not paid yet. */
+  OPEN: "open",
+  /** Paid by bank transfer that hasn't cleared yet; the minutes are added when it does. */
+  PAYMENT_PENDING: "payment_pending",
+  /** Paid: the minutes have been added. */
+  PAID: "paid",
+  /** The payment failed. */
+  FAILED: "failed",
+  /** The checkout expired unpaid. */
+  EXPIRED: "expired",
+} as const;
+
 /** Values of `Health.word_service`: whether reading and transcription are available. */
 export const WordServiceStatuses = {
   /** Available. */
@@ -148,6 +162,16 @@ export const ErrorCodes = {
   BAD_IPA: "bad_ipa",
   /** 422: a field is missing or out of range. */
   BAD_REQUEST: "bad_request",
+  /** 422: `checkout()` was sent neither or both of `pack` and `offer`. */
+  INVALID_REQUEST: "invalid_request",
+  /** 404: `checkout()` was given a pack code that isn't on sale. */
+  UNKNOWN_PACK: "unknown_pack",
+  /** 404: `checkout()` was given an offer id that isn't open on this account. */
+  UNKNOWN_OFFER: "unknown_offer",
+  /** 503: buying minutes isn't available right now (or isn't open yet). `checkout()` doesn't retry it. */
+  BILLING_UNAVAILABLE: "billing_unavailable",
+  /** 503: prices can't be loaded right now. Retried automatically. */
+  PRICING_UNAVAILABLE: "pricing_unavailable",
   /** 503: the word model is unavailable; read and transcribe fail, phoneme endpoints still work. */
   WORD_SERVICE_UNAVAILABLE: "word_service_unavailable",
   /** 503: the API can't check keys right now. Retried automatically. */

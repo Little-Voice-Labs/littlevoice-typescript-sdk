@@ -90,6 +90,10 @@ Each method has a one-line form, `(audio, text-or-passage, options)`, and an obj
 | `g2p(text, options?)` | `GET /v1/g2p` | The sounds Little Voice expects for some text. |
 | `health(options?)` | `GET /healthz` | Service status (resolves with `status: "loading"` while the model loads). |
 | `warmup(options?)` | `POST /v1/warmup?source=sdk` | Starts the word model (used by `read`, `transcribe` and `explain`) so the first of those calls doesn't wait for a cold start. Returns at once with `status` (`WarmupStatuses`: `"warming"`, `"warm"` or `"skipped"`); needs no key and uses no minutes. Call it when a user is about to record. Too many from one address throw `RateLimitError` at once (not retried). |
+| `pricing(options?)` | `GET /v1/pricing` | Public prices: the packs on sale (`code`, `name`, `minutes`, `price_usd`, `rate_usd_per_minute`, ...), the free minutes, billing by the second and when minutes expire. Needs no key. |
+| `offers(options?)` | `GET /v1/offers` | Your account's private custom offers that can be bought now (`id`, `name`, `minutes`, `price_usd`, `last_buy_on`). |
+| `purchases(options?)` | `GET /v1/purchases` | Your recent purchases, newest first (up to 20), with `status` (`PurchaseStatuses`) and `paid_at`. |
+| `checkout({ pack } \| { offer }, options?)` | `POST /v1/checkout` | Starts a checkout for one pack (a `code` from `pricing()`) or one of your custom offers (an `id` from `offers()`); give exactly one. Returns `checkout_id`, `checkout_url` and `purchase`. Open `checkout_url` in a browser to pay; the minutes are added once payment clears (see `purchases()`; a bank transfer shows `payment_pending` until then). **Never retried**, whatever the error or `maxRetries`, so a failure can't open a second checkout. |
 
 Every method also takes the request options `{ signal?, timeout?, maxRetries? }`, mixed into its
 last argument.
@@ -111,6 +115,16 @@ plus `accuracy`, `words_correct_per_minute`, `insertions` and `flags`.
 word with its start and end (seconds) and a 0-1 `confidence` (null when unavailable), pauses
 (`timing.pauses`, `timing.words_per_minute`), `fillers`, `self_corrections` (`repeat` or
 `restart`), `low_confidence_words`, and where each key term was said.
+
+**Buying minutes.** Money and rates (`price_usd`, `rate_usd_per_minute`, `rate_cents_per_minute`)
+are decimal strings such as `"10.00"` and `"0.045"`, never floats.
+
+```ts
+const { packs } = await lv.pricing();          // no key needed
+const { checkout_url } = await lv.checkout({ pack: packs[0].code });
+// send the customer to checkout_url; later:
+const { purchases } = await lv.purchases();    // → [{ name: "Starter", status: "paid", ... }]
+```
 
 Results are the API's JSON, typed, with the API's field names (`words_correct_per_minute`,
 `heard_ipa`, ...).
@@ -143,7 +157,7 @@ Every error is a `LittleVoiceError`. Non-2xx responses throw an `APIError` (or a
 | `InsufficientMinutesError` | 402: not enough minutes for this recording. Add minutes at `err.buyUrl`; **retrying won't help** |
 | `PermissionDeniedError` | 403: the account is suspended |
 | `RateLimitError` | 429: `code` is `rate_limited`, `too_many_concurrent` or `daily_passage_limit` |
-| `APIError` | anything else, e.g. `audio_too_long`, `no_speech`, `word_service_unavailable` |
+| `APIError` | anything else, e.g. `audio_too_long`, `no_speech`, `word_service_unavailable`, and from `checkout()`: `unknown_pack`, `unknown_offer`, `billing_unavailable` (503: buying minutes isn't available) |
 | `APIConnectionError` / `APITimeoutError` | no response / an attempt timed out |
 
 Bad arguments (a missing `text`, conflicting options) throw a `TypeError` before anything is sent.
@@ -152,7 +166,8 @@ The client retries (2 times by default) on connection errors, timeouts, 408, 502
 429 `rate_limited` / `too_many_concurrent`, waiting `Retry-After` when the server sends it
 (capped at 60 s) and otherwise backing off from 0.5 s. It never retries a 402 or a 429
 `daily_passage_limit` (a free key's 10 passage reads a day; resets at midnight UTC). A call
-that fails uses no minutes, so retrying is safe.
+that fails uses no minutes, so retrying is safe. `checkout()` is the exception: it is never
+retried, so a failure can't open a second checkout.
 
 ```ts
 import { ErrorCodes, InsufficientMinutesError, RateLimitError } from "@littlevoice/sdk";
@@ -193,7 +208,8 @@ types are built from them, so your editor suggests them too:
 | `ScoreModes` | `ScoreResult.mode` (and the old `mode` option): `MATCH`, `GOP` |
 | `HealthStatuses`, `WordServiceStatuses` | `Health.status` and `Health.word_service` |
 | `WarmupStatuses` | `WarmupResult.status`: `WARMING`, `WARM`, `SKIPPED` |
-| `ErrorCodes` | `APIError.code`, e.g. `NO_SPEECH`, `AUDIO_TOO_LONG`, `WORD_SERVICE_UNAVAILABLE` |
+| `PurchaseStatuses` | `Purchase.status`: `OPEN`, `PAYMENT_PENDING`, `PAID`, `FAILED`, `EXPIRED` |
+| `ErrorCodes` | `APIError.code`, e.g. `NO_SPEECH`, `AUDIO_TOO_LONG`, `WORD_SERVICE_UNAVAILABLE`, `BILLING_UNAVAILABLE`, `PRICING_UNAVAILABLE`, `UNKNOWN_PACK`, `UNKNOWN_OFFER`, `INVALID_REQUEST` |
 
 ```ts
 import { ReadFlags, ReadWordResults } from "@littlevoice/sdk";

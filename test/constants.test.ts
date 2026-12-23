@@ -7,6 +7,7 @@ import {
   HealthStatuses,
   InsertionTypes,
   PhoneErrorTypes,
+  PurchaseStatuses,
   ReadFlags,
   ReadWordResults,
   ScoreModes,
@@ -47,6 +48,13 @@ describe("named constants", () => {
     expect(AlignmentOpTypes).toEqual({ MATCH: "match", SUBSTITUTION: "substitution", DELETION: "deletion", INSERTION: "insertion" });
     expect(HealthStatuses).toEqual({ OK: "ok", LOADING: "loading", ERROR: "error" });
     expect(WarmupStatuses).toEqual({ WARMING: "warming", WARM: "warm", SKIPPED: "skipped" });
+    expect(PurchaseStatuses).toEqual({
+      OPEN: "open",
+      PAYMENT_PENDING: "payment_pending",
+      PAID: "paid",
+      FAILED: "failed",
+      EXPIRED: "expired",
+    });
     expect(WordServiceStatuses).toEqual({ UP: "up", DOWN: "down", CONFIGURED: "configured" });
     expect(ErrorCodes).toEqual({
       INVALID_API_KEY: "invalid_api_key",
@@ -61,6 +69,11 @@ describe("named constants", () => {
       NO_SPEECH: "no_speech",
       BAD_IPA: "bad_ipa",
       BAD_REQUEST: "bad_request",
+      INVALID_REQUEST: "invalid_request",
+      UNKNOWN_PACK: "unknown_pack",
+      UNKNOWN_OFFER: "unknown_offer",
+      BILLING_UNAVAILABLE: "billing_unavailable",
+      PRICING_UNAVAILABLE: "pricing_unavailable",
       WORD_SERVICE_UNAVAILABLE: "word_service_unavailable",
       SERVICE_UNAVAILABLE: "service_unavailable",
       MODEL_NOT_LOADED: "model_not_loaded",
@@ -72,7 +85,7 @@ describe("named constants", () => {
   it("are exported from the package", () => {
     for (const name of [
       "AlignmentOpTypes", "ErrorCodes", "ExplainFlags", "HealthStatuses", "InsertionTypes", "PhoneErrorTypes",
-      "ReadFlags", "ReadWordResults", "ScoreModes", "SelfCorrectionTypes", "WarmupStatuses", "WordServiceStatuses",
+      "PurchaseStatuses", "ReadFlags", "ReadWordResults", "ScoreModes", "SelfCorrectionTypes", "WarmupStatuses", "WordServiceStatuses",
     ]) {
       expect(sdk).toHaveProperty(name);
     }
