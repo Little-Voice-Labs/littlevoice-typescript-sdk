@@ -36,6 +36,7 @@ describe.skipIf(!baseUrl)("live server", () => {
 
   it.skipIf(!withWords)("read: finds mat read as hat", async () => {
     const r = await lv.read(samples.reading);
+    expect(r.passage).toBe(samples.reading.passage);
     expect(r.passage_words).toBe(samples.reading.passage.split(" ").length);
     expect(r.words).toHaveLength(r.passage_words);
     const mat = r.words.find((w) => w.word.replace(/\W/g, "") === "mat");

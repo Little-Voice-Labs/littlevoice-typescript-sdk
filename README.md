@@ -109,7 +109,8 @@ with `scores: false`.
 
 **read** returns each passage word as `correct`, `substitution`, `omission`, `self_correction`,
 `not_reached` or `possible_misread` (the word model heard the word, but its sounds didn't match),
-plus `accuracy`, `words_correct_per_minute`, `insertions` and `flags`.
+plus `accuracy`, `words_correct_per_minute`, `insertions` and `flags`. `passage` is the passage as
+sent, punctuation included; `words` has one entry per word of it, in order.
 
 **explain** returns features, not scores: the `transcript` (fillers and restarts included), each
 word with its start and end (seconds) and a 0-1 `confidence` (null when unavailable), pauses

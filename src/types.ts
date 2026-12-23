@@ -197,6 +197,8 @@ export interface Insertion {
 }
 
 export interface ReadResult extends Traced {
+  /** The passage as sent, punctuation included. `words` has one entry per word of it, in order. */
+  passage: string;
   passage_words: number;
   attempted_words: number;
   correct_words: number;
