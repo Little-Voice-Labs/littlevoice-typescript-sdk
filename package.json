@@ -50,6 +50,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "gen:samples": "node scripts/gen-samples.mjs",
+    "prepare": "npm run build",
     "prepublishOnly": "npm run typecheck && npm run build && npm test"
   },
   "devDependencies": {

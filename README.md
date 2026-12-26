@@ -6,8 +6,11 @@ Score how children say words, read passages aloud and explain their thinking, wi
 ## Install
 
 ```bash
-npm install @littlevoice/sdk
+npm install github:Little-Voice-Labs/littlevoice-typescript-sdk
 ```
+
+The package isn't on npm at the moment, so this installs it from GitHub (it needs git, and builds on
+install). The import name is still `@littlevoice/sdk`.
 
 Node 18 or later. Keep your API key on your server, never in a browser or mobile app.
 
