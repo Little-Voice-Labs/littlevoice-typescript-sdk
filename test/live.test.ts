@@ -58,7 +58,7 @@ describe.skipIf(!baseUrl)("live server", () => {
     expect(r.key_terms.map((k) => k.term)).toEqual(["tens", "regroup", "because"]);
     expect(r.key_terms.every((k) => k.said)).toBe(true);
     expect(r.prompt).toBe(samples.explanation.prompt);
-    expect(r.notes.length).toBeGreaterThan(0);
+    expect(r.notes).toEqual([]);
   }, SLOW);
 
   it("pricing (no key)", async () => {

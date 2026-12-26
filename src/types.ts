@@ -322,7 +322,7 @@ export interface ExplainResult extends Traced {
   key_terms: KeyTermResult[];
   low_confidence_words: LowConfidenceWord[];
   flags: (ValueOf<typeof ExplainFlags> | (string & {}))[];
-  /** "Features, not scores: ..." */
+  /** Notes from the server; empty for now. */
   notes: string[];
   chunks: Chunk[];
   audio_quality: AudioQuality;
