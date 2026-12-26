@@ -573,6 +573,16 @@ describe("billing", () => {
     const e = await new TestClient({ apiKey: "", baseUrl }).offers().catch((x) => x);
     expect(e).toBeInstanceOf(AuthenticationError);
     expect(e.code).toBe(ErrorCodes.INVALID_API_KEY);
+    expect(e.message).toContain("Custom offers need an API key.");
+    expect(e.message).toContain("LITTLEVOICE_API_KEY");
+    expect(e.message).toContain("https://littlevoicelabs.com/signup");
+  });
+
+  it("a 401 with a key set doesn't add the sign-up hint", async () => {
+    replies.push({ status: 401, body: { error: { code: "invalid_api_key", message: "This API key is not valid. It may have been revoked." } } });
+    const e = await client().offers().catch((x) => x);
+    expect(e).toBeInstanceOf(AuthenticationError);
+    expect(e.message).toBe("This API key is not valid. It may have been revoked.");
   });
 
   it("purchases() GETs /v1/purchases and parses every field, nullable ones too", async () => {

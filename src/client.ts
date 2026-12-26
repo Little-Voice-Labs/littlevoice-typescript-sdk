@@ -343,7 +343,7 @@ export class LittleVoice {
         }
       }
 
-      const error = toAPIError(response, text);
+      const error = toAPIError(response, text, this.#apiKey ? undefined : NO_KEY_HINT);
       if (attempt < maxRetries && shouldRetry(error) && (retry !== "not429" || error.status !== 429)) {
         const wait = error.retryAfter !== undefined ? Math.min(error.retryAfter, MAX_RETRY_AFTER_S) * 1000 : backoff(attempt);
         await this.sleep(wait);
@@ -606,7 +606,13 @@ function parseRetryAfter(value: string | null): number | undefined {
   return Number.isFinite(n) && n >= 0 ? n : undefined;
 }
 
-function toAPIError(response: Response, text: string): APIError {
+/** Where to get a key: added to a 401 when the client sent none. */
+const SIGNUP_URL = "https://littlevoicelabs.com/signup";
+const NO_KEY_HINT =
+  `No API key was sent: pass \`apiKey\` or set LITTLEVOICE_API_KEY. ` +
+  `Get a key at ${SIGNUP_URL} (30 free minutes; sign up with a work email, then create a key on your dashboard).`;
+
+function toAPIError(response: Response, text: string, noKeyHint?: string): APIError {
   let body: unknown = text;
   let code: string = ErrorCodes.HTTP_ERROR;
   let message = `HTTP ${response.status}${text ? `: ${text.slice(0, 200)}` : ""}`;
@@ -627,6 +633,7 @@ function toAPIError(response: Response, text: string): APIError {
   } catch {
     // not JSON: keep the text
   }
+  if (response.status === 401 && noKeyHint) message = `${message} ${noKeyHint}`;
   return makeAPIError({
     status: response.status,
     code,

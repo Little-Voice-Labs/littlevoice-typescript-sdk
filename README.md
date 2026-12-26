@@ -11,6 +11,23 @@ npm install @littlevoice/sdk
 
 Node 18 or later. Keep your API key on your server, never in a browser or mobile app.
 
+## Get an API key
+
+1. Sign up at **[littlevoicelabs.com/signup](https://littlevoicelabs.com/signup)** with your work
+   email (personal addresses like Gmail aren't accepted). We email you a 6-digit code to confirm it.
+2. Your account starts with **30 free minutes** of audio, every endpoint included.
+3. On your [dashboard](https://littlevoicelabs.com/dashboard), under **API keys**, name a key and
+   click **Create key**. Copy it straight away: it's shown only once.
+4. Put it in your server's environment:
+
+   ```bash
+   export LITTLEVOICE_API_KEY=lv_live_...
+   ```
+
+Already have an account? [Sign in](https://littlevoicelabs.com/signin). Pricing is at
+[littlevoicelabs.com/pricing](https://littlevoicelabs.com/pricing). If a call is made without a
+key, the error message says where to get one.
+
 ## Quickstart
 
 ```ts
