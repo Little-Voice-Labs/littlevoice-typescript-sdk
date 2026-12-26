@@ -24,9 +24,9 @@ Node 18 or later. Keep your API key on your server, never in a browser or mobile
    export LITTLEVOICE_API_KEY=lv_live_...
    ```
 
-Already have an account? [Sign in](https://littlevoicelabs.com/signin). Pricing is at
-[littlevoicelabs.com/pricing](https://littlevoicelabs.com/pricing). If a call is made without a
-key, the error message says where to get one.
+Already have an account? [Sign in](https://littlevoicelabs.com/signin). Need more minutes?
+[Contact us](https://littlevoicelabs.com/contact). If a call is made without a key, the error
+message says where to get one.
 
 ## Quickstart
 
