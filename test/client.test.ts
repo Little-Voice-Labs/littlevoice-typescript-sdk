@@ -275,9 +275,6 @@ describe("explain", () => {
     duration_s: 4.2,
     phonetic_s: 0.21,
     phonetic_on: "gpu",
-    word_service_s: 1.84,
-    gpu_seconds: null,
-    processing_s: 2.3,
     prompt: "How did you solve 23 + 18?",
     usage,
     brand_new_field: { x: 1 },
@@ -349,7 +346,6 @@ describe("explain", () => {
     expect(r.flags).toContain(ExplainFlags.NOISY_AUDIO);
     expect(r.flags).toContain(ExplainFlags.CONFIDENCE_UNAVAILABLE);
     expect(r.audio_quality.snr_db).toBeNull();
-    expect(r.gpu_seconds).toBeNull();
     expect(r.phonetic_on).toBe("gpu");
     expect(r.prompt).toBe("How did you solve 23 + 18?");
     expect(r.usage?.this_call_seconds).toBe(2);

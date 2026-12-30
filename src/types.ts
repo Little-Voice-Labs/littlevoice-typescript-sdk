@@ -72,7 +72,6 @@ export interface PhonemesResult extends Traced {
   symbols: PhoneSymbol[];
   duration_s: number;
   inference_s: number;
-  processing_s: number;
 }
 
 // ---- /v1/score ---------------------------------------------------------------------------
@@ -144,7 +143,6 @@ export interface ScoreResult extends Traced {
   alignment: AlignmentOp[];
   duration_s: number;
   inference_s: number;
-  processing_s: number;
   /** Keep these in any interface that shows scores to teachers or families. */
   notes: string[];
 }
@@ -218,9 +216,6 @@ export interface ReadResult extends Traced {
   duration_s: number;
   phonetic_s: number;
   phonetic_on: string;
-  word_service_s: number;
-  gpu_seconds?: number | null;
-  processing_s: number;
 }
 
 export interface TranscribeResult extends Traced {
@@ -228,9 +223,6 @@ export interface TranscribeResult extends Traced {
   chunks: Chunk[];
   audio_quality: AudioQuality;
   duration_s: number;
-  word_service_s: number;
-  gpu_seconds?: number | null;
-  processing_s: number;
 }
 
 // ---- /v1/explain ------------------------------------------------------------------------
@@ -329,9 +321,6 @@ export interface ExplainResult extends Traced {
   duration_s: number;
   phonetic_s: number;
   phonetic_on: "gpu" | "cpu" | (string & {});
-  word_service_s: number;
-  gpu_seconds?: number | null;
-  processing_s: number;
   /** The `prompt` sent, or null. */
   prompt: string | null;
 }
