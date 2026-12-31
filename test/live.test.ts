@@ -73,6 +73,12 @@ describe.skipIf(!baseUrl)("live server", () => {
     expect(Array.isArray((await lv.purchases()).purchases)).toBe(true);
   });
 
+  it.skipIf(!process.env.LITTLEVOICE_LIVE_API_KEY)("usage", async () => {
+    const u = await lv.usage();
+    expect(typeof u.minutes_remaining).toBe("number");
+    expect(u.this_call_seconds).toBe(0);
+  });
+
   it("g2p", async () => {
     const r = await lv.g2p("ship red");
     expect(r.words).toHaveLength(2);

@@ -161,6 +161,15 @@ describe("requests", () => {
     expect(seen[0]!.url).toBe("/v1/g2p?text=ship%20%26%20red");
   });
 
+  it("returns the usage report itself", async () => {
+    replies.push({ status: 200, body: { littlevoice_version: "1.0.0", usage } });
+    expect(await client().usage()).toEqual(usage);
+    expect(seen[0]!.method).toBe("GET");
+    expect(seen[0]!.url).toBe("/v1/usage");
+    replies.push({ status: 200, body: { littlevoice_version: "1.0.0" } });
+    await expect(client().usage()).rejects.toThrow("no usage report");
+  });
+
   it("sends no Authorization header without a key", async () => {
     const prev = process.env.LITTLEVOICE_API_KEY;
     delete process.env.LITTLEVOICE_API_KEY;

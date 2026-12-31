@@ -295,6 +295,13 @@ export class LittleVoice {
     return this.#request("GET", `/v1/g2p?text=${encodeURIComponent(text)}`, undefined, options);
   }
 
+  /** Your account's minutes used and remaining, tier and request limits, as on every result. Uses no minutes. */
+  async usage(options?: RequestOptions): Promise<Usage> {
+    const { usage } = await this.#request<{ usage?: Usage }>("GET", "/v1/usage", undefined, options);
+    if (!usage) throw new LittleVoiceError("The response had no usage report.");
+    return usage;
+  }
+
   /** Waits before a retry. Override in a subclass to change or skip waiting (e.g. in tests). */
   protected sleep(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));

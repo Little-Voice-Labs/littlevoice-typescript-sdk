@@ -66,6 +66,7 @@ await lv.explain(samples.explanation); // or lv.explain("why.webm", { prompt, ke
 await lv.phonemes("ship.wav");   // → { heard_ipa: "ʃɪp", symbols: [{ symbol: "ʃ", start: 0.31, end: 0.42 }, ...] }
 await lv.transcribe("clip.wav"); // → { text: "the cat sat on the hat ...", chunks: [...] }
 await lv.g2p("ship red");        // → { expected_ipa: "ʃɪp ɹɛd", words: [...] }: the sounds Little Voice expects
+await lv.usage();                // → { minutes_remaining: 25.8, minutes_used: 4.2, tier: "free", ... }
 ```
 
 Audio can be a file path, an `https://` URL, or bytes (`Buffer`, `Uint8Array`, `ArrayBuffer`,
@@ -108,6 +109,7 @@ Each method has a one-line form, `(audio, text-or-passage, options)`, and an obj
 | `phonemes(audio, options?)` | `POST /v1/phonemes` | `filename`. The sounds heard, in IPA, with timings. Up to 60 s. |
 | `transcribe(audio, options?)` | `POST /v1/transcribe` | `filename`. The words heard, transcribed freely. Up to 60 s. |
 | `g2p(text, options?)` | `GET /v1/g2p` | The sounds Little Voice expects for some text. |
+| `usage(options?)` | `GET /v1/usage` | Your account's minutes used and remaining, tier and request limits: the [`usage`](#usage) block on its own. Uses no minutes and works with none left; counts as one request toward your per-minute limit. |
 | `health(options?)` | `GET /healthz` | Service status (resolves with `status: "loading"` while the model loads). |
 | `warmup(options?)` | `POST /v1/warmup?source=sdk` | Starts the word model (used by `read`, `transcribe` and `explain`) so the first of those calls doesn't wait for a cold start. Returns at once with `status` (`WarmupStatuses`: `"warming"`, `"warm"` or `"skipped"`); needs no key and uses no minutes. Call it when a user is about to record. Too many from one address throw `RateLimitError` at once (not retried). |
 | `pricing(options?)` | `GET /v1/pricing` | Public prices: the packs on sale (`code`, `name`, `minutes`, `price_usd`, `rate_usd_per_minute`, ...), the free minutes, billing by the second and when minutes expire. Needs no key. |
@@ -210,6 +212,8 @@ remaining, and requests left this minute. Every plan is prepaid, Custom included
 `minutes_remaining` is always a number; `next_expiry` (YYYY-MM-DD) appears on any tier when some
 of your minutes have an expiry date. `rate_usd_per_minute` is the rate actually paid for the call
 and can be a blended value such as `0.04333`. Errors carry `usage` too, as `err.usage`.
+
+To check without scoring anything, call `usage()`: `(await lv.usage()).minutes_remaining`.
 
 ### Named values
 
