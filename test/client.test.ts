@@ -273,8 +273,6 @@ describe("explain", () => {
     chunks: [{ index: 0, start: 0, end: 4.2, forced_cut: false, text: "um I put the the tens together I mean the ones" }],
     audio_quality: { snr_db: null, speech_seconds: 3.4, noisy: true },
     duration_s: 4.2,
-    phonetic_s: 0.21,
-    phonetic_on: "gpu",
     prompt: "How did you solve 23 + 18?",
     usage,
     brand_new_field: { x: 1 },
@@ -346,7 +344,6 @@ describe("explain", () => {
     expect(r.flags).toContain(ExplainFlags.NOISY_AUDIO);
     expect(r.flags).toContain(ExplainFlags.CONFIDENCE_UNAVAILABLE);
     expect(r.audio_quality.snr_db).toBeNull();
-    expect(r.phonetic_on).toBe("gpu");
     expect(r.prompt).toBe("How did you solve 23 + 18?");
     expect(r.usage?.this_call_seconds).toBe(2);
   });
